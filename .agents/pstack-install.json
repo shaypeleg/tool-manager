@@ -1,0 +1,1199 @@
+{
+  "repository": "https://github.com/mbokinala/pstack",
+  "commit": "5927f585bc802a822da276d335c9b6445084e2b4",
+  "source_path": "plugins/pstack/skills",
+  "install_scope": "project",
+  "skills_directory": ".agents/skills",
+  "skills": [
+    "architect",
+    "arena",
+    "automate-me",
+    "blast-radius",
+    "bro",
+    "control-cli",
+    "control-ui",
+    "create-skill",
+    "create-verification-skill",
+    "deslop",
+    "figure-it-out",
+    "how",
+    "interrogate",
+    "maintain-verification-skill",
+    "make-bot-ui",
+    "no-comments",
+    "poteto-mode",
+    "principle-attack-the-premise",
+    "principle-boundary-discipline",
+    "principle-build-the-lever",
+    "principle-encode-lessons-in-structure",
+    "principle-exhaust-the-design-space",
+    "principle-experience-first",
+    "principle-fix-root-causes",
+    "principle-foundational-thinking",
+    "principle-guard-the-context-window",
+    "principle-laziness-protocol",
+    "principle-make-operations-idempotent",
+    "principle-migrate-callers-then-delete-legacy-apis",
+    "principle-minimize-reader-load",
+    "principle-model-the-domain",
+    "principle-never-block-on-the-human",
+    "principle-outcome-oriented-execution",
+    "principle-prove-it-works",
+    "principle-redesign-from-first-principles",
+    "principle-separate-before-serializing-shared-state",
+    "principle-sequence-verifiable-units",
+    "principle-subtract-before-you-add",
+    "principle-test-behavior-not-implementation",
+    "principle-type-system-discipline",
+    "recall",
+    "reflect",
+    "setup-pstack",
+    "show-me-your-work",
+    "swarm",
+    "tdd",
+    "teach",
+    "technical-writing",
+    "typescript-best-practices",
+    "unslop",
+    "why"
+  ],
+  "files": [
+    {
+      "path": ".agents/skills/architect/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/architect/SKILL.md",
+      "git_blob_sha1": "459600fb64b2540b75d52f5048d0af0d759b0e38"
+    },
+    {
+      "path": ".agents/skills/architect/agents/openai.yaml",
+      "git_blob_sha1": "0ce8614e2597ca69f056242d30a0f7c9d6aaebf3"
+    },
+    {
+      "path": ".agents/skills/architect/references/design-red-flags.md",
+      "git_blob_sha1": "32cb24083f308fd67ab4c431b44e1d7d3563435a"
+    },
+    {
+      "path": ".agents/skills/architect/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/architect/references/rationale-template.md",
+      "git_blob_sha1": "a10f77f59510c532cd909faaf3bfeee5ffbfd588"
+    },
+    {
+      "path": ".agents/skills/architect/references/runner-prompt.md",
+      "git_blob_sha1": "bed56379798ce42e151de54ef204cebfdd8c512b"
+    },
+    {
+      "path": ".agents/skills/arena/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/arena/SKILL.md",
+      "git_blob_sha1": "b805deb496e0e95ec36f04aee820603732de0a2c"
+    },
+    {
+      "path": ".agents/skills/arena/agents/openai.yaml",
+      "git_blob_sha1": "5077b7bfd4279420efbaa05c1925da35b3c8fe88"
+    },
+    {
+      "path": ".agents/skills/arena/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/automate-me/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/automate-me/SKILL.md",
+      "git_blob_sha1": "6308ddc5b8f202e28de6fe4d2f47bc52bf39eb69"
+    },
+    {
+      "path": ".agents/skills/automate-me/agents/openai.yaml",
+      "git_blob_sha1": "df46f7e81346c904caf0f5d5eae6282d9b26e238"
+    },
+    {
+      "path": ".agents/skills/automate-me/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/blast-radius/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/blast-radius/SKILL.md",
+      "git_blob_sha1": "9c194b505b9573f79f327e14791c23b02ef1d757"
+    },
+    {
+      "path": ".agents/skills/blast-radius/agents/openai.yaml",
+      "git_blob_sha1": "12cb353dd8a07efa823737904962e109c8950cc4"
+    },
+    {
+      "path": ".agents/skills/blast-radius/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/bro/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/bro/SKILL.md",
+      "git_blob_sha1": "bbc96430e31c03aeddec6dfb8bca5d1b50ca204e"
+    },
+    {
+      "path": ".agents/skills/bro/agents/openai.yaml",
+      "git_blob_sha1": "86592344910a9dce3a317cc03e49ab02fec648c2"
+    },
+    {
+      "path": ".agents/skills/bro/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/control-cli/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/control-cli/SKILL.md",
+      "git_blob_sha1": "660ecf2214e59ac7c6dc51d8a6069c92e1efee13"
+    },
+    {
+      "path": ".agents/skills/control-cli/agents/openai.yaml",
+      "git_blob_sha1": "15d45d78732e8ee8fd472ee14cb12df813f03ae8"
+    },
+    {
+      "path": ".agents/skills/control-cli/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/control-ui/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/control-ui/SKILL.md",
+      "git_blob_sha1": "4ddd5c2df053d81abd7517fce447b9b87fe1be79"
+    },
+    {
+      "path": ".agents/skills/control-ui/agents/openai.yaml",
+      "git_blob_sha1": "e1982458862a8aa19c6006bc82318ed01b65622a"
+    },
+    {
+      "path": ".agents/skills/control-ui/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/create-skill/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/create-skill/SKILL.md",
+      "git_blob_sha1": "5468402196ce5dfa1a0b8201d81a49d3e63eee5d"
+    },
+    {
+      "path": ".agents/skills/create-skill/agents/openai.yaml",
+      "git_blob_sha1": "c0195c2e09666931118eaf34a1f15b8c30e27142"
+    },
+    {
+      "path": ".agents/skills/create-skill/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/create-verification-skill/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/create-verification-skill/SKILL.md",
+      "git_blob_sha1": "b83b3747d43fe8665c3970afef73840624afc1a2"
+    },
+    {
+      "path": ".agents/skills/create-verification-skill/agents/openai.yaml",
+      "git_blob_sha1": "9bf52be2d3084c6a353c9f853afc3f6345fc98f6"
+    },
+    {
+      "path": ".agents/skills/create-verification-skill/references/feature-map-example/README.md",
+      "git_blob_sha1": "fb64570cfab3bbe672fe80925651933ebd57aa33"
+    },
+    {
+      "path": ".agents/skills/create-verification-skill/references/feature-map-example/create-note.md",
+      "git_blob_sha1": "21357566b69223a503d6780a04fb90ce540eae22"
+    },
+    {
+      "path": ".agents/skills/create-verification-skill/references/feature-map-example/search.md",
+      "git_blob_sha1": "1f8e57d3aaf19cf27a9464d55fa72e46bcbc8b0f"
+    },
+    {
+      "path": ".agents/skills/create-verification-skill/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/deslop/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/deslop/SKILL.md",
+      "git_blob_sha1": "1f7f8f6f387ee879e3f48a76a9b8fe5195ec3dc0"
+    },
+    {
+      "path": ".agents/skills/deslop/agents/openai.yaml",
+      "git_blob_sha1": "283d62884c33a3ce7ac61ab67f28c233bc8215ea"
+    },
+    {
+      "path": ".agents/skills/deslop/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/figure-it-out/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/figure-it-out/SKILL.md",
+      "git_blob_sha1": "98995fe2d546ec8b7ab2d02bc90259deb9263115"
+    },
+    {
+      "path": ".agents/skills/figure-it-out/agents/openai.yaml",
+      "git_blob_sha1": "8c0d415cad0c11a5b09c747e511b571ec26f653b"
+    },
+    {
+      "path": ".agents/skills/figure-it-out/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/how/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/how/SKILL.md",
+      "git_blob_sha1": "1c499269040a17bc78b1f569d814d3a3841dbc67"
+    },
+    {
+      "path": ".agents/skills/how/agents/openai.yaml",
+      "git_blob_sha1": "819e38a0f064ddf8834082725390eef659152fe4"
+    },
+    {
+      "path": ".agents/skills/how/references/explainer-prompt.md",
+      "git_blob_sha1": "3a36fb6736c5b74ac2774350841e332a019dec94"
+    },
+    {
+      "path": ".agents/skills/how/references/explorer-prompt.md",
+      "git_blob_sha1": "8b898d9e729e5d5fa41e95720e44f23a4204de43"
+    },
+    {
+      "path": ".agents/skills/how/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/interrogate/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/interrogate/SKILL.md",
+      "git_blob_sha1": "bd22af476fd13edf3902e13908009bea5c4e3c40"
+    },
+    {
+      "path": ".agents/skills/interrogate/agents/openai.yaml",
+      "git_blob_sha1": "00e02f61bcafcdca8b26bc53fe526073baed66a9"
+    },
+    {
+      "path": ".agents/skills/interrogate/references/code-quality-review.md",
+      "git_blob_sha1": "50230358f9b6138caf66065b1084be595d453d81"
+    },
+    {
+      "path": ".agents/skills/interrogate/references/lead-judgment.md",
+      "git_blob_sha1": "5ce526097fdd3dfeaf4cd3b126a3f486c3ee36ae"
+    },
+    {
+      "path": ".agents/skills/interrogate/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/interrogate/references/reviewer-prompt.md",
+      "git_blob_sha1": "53ffa747ff6af72ed24cc00e2622b2c14dd564a9"
+    },
+    {
+      "path": ".agents/skills/interrogate/references/rubric.md",
+      "git_blob_sha1": "04bd4ca6d31a17694071c415c349128a3b404006"
+    },
+    {
+      "path": ".agents/skills/maintain-verification-skill/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/maintain-verification-skill/SKILL.md",
+      "git_blob_sha1": "c2cc2d965ab75ef0f3267d86226e78e7481fafaf"
+    },
+    {
+      "path": ".agents/skills/maintain-verification-skill/agents/openai.yaml",
+      "git_blob_sha1": "c99709686afd925cacdf9680e6506a3f3d058aee"
+    },
+    {
+      "path": ".agents/skills/maintain-verification-skill/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/make-bot-ui/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/make-bot-ui/SKILL.md",
+      "git_blob_sha1": "62c361bede418c1907fb6c0f067ee1b873d35551"
+    },
+    {
+      "path": ".agents/skills/make-bot-ui/agents/openai.yaml",
+      "git_blob_sha1": "e4ebe160a7b2dddf55143bcd824bbe9d2cdee5ef"
+    },
+    {
+      "path": ".agents/skills/make-bot-ui/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/no-comments/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/no-comments/SKILL.md",
+      "git_blob_sha1": "d92d6dff6d9affbfd6f2a91e841c3b5e9434f96b"
+    },
+    {
+      "path": ".agents/skills/no-comments/agents/openai.yaml",
+      "git_blob_sha1": "c46aaf4cecadb72a12f8d1e92471c1126931d63d"
+    },
+    {
+      "path": ".agents/skills/no-comments/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/SKILL.md",
+      "git_blob_sha1": "0f30a08405c173aa5342f24784073a9365775407"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/agents/openai.yaml",
+      "git_blob_sha1": "cbe0900c3a0c2392e5c00a4f9e4c3c97354d7415"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/authoring-a-skill.md",
+      "git_blob_sha1": "6192061e022a1a066191ba408866b95b41071a48"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/autonomous-run.md",
+      "git_blob_sha1": "ae2c099ef45bd2213197bf179f988b0a7bc0ab41"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/autopilot-full.md",
+      "git_blob_sha1": "ab3da649f2601aa16e59d8178658dd851d17a82a"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/autopilot-stack.md",
+      "git_blob_sha1": "62867ead03d42b37e40fb970e557ac01a724e1d2"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/babysit.md",
+      "git_blob_sha1": "b406688d1ceab91121a486624d6470ac8ef32e98"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/bug-fix.md",
+      "git_blob_sha1": "74c04a7456fc65584635642d48670fe67f2539d1"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/eval.md",
+      "git_blob_sha1": "6b1118b367b50ba3295ed7195acaf299fe9fc65a"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/feature.md",
+      "git_blob_sha1": "b0b279db4ab4d5e85a27ff08ab662f422c763466"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/hillclimb.md",
+      "git_blob_sha1": "33deac7d85cfec0949e18740bd0742c17d3a38bb"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/investigation.md",
+      "git_blob_sha1": "cd119f04f23e0b7acb3f8cc5ba13ce4ab7aa6c7d"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/multi-phase-plan.md",
+      "git_blob_sha1": "b05d832205c02a78510b59db4d6ab3ab463d8812"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/opening-a-pr.md",
+      "git_blob_sha1": "3287d845298177e5c027536082c76df75c5af518"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/orchestrate.md",
+      "git_blob_sha1": "7db74b42002f84fd2805c137b09917ad2a30835b"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/pause-safely.md",
+      "git_blob_sha1": "ad61122202763e96b59af9aae48afe3e242a751e"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/perf-issue.md",
+      "git_blob_sha1": "33b43451570ef817956113ebd862d00e4f500fb2"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/prototype.md",
+      "git_blob_sha1": "18bedc7e9249d180f9198d5b4b13e3817d41d281"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/refactoring.md",
+      "git_blob_sha1": "5b98449293e25349b8e7cb7cdd4357c582107cce"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/runtime-forensics.md",
+      "git_blob_sha1": "ba659bfe1c4c2f956f3285974bfdc941120f9948"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/session-pickup.md",
+      "git_blob_sha1": "cd9a6fde0a6d93a3d96ac9edee0a13b0c9e3b245"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/shipping.md",
+      "git_blob_sha1": "131eab9bbe563daf92f186b5dd2d060f8f76285d"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/trace-forensics.md",
+      "git_blob_sha1": "48ed6b2f690215027eda96a1897ed98212bbd07a"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/visual-parity.md",
+      "git_blob_sha1": "f705ba03de54726a3e542f2f952c2b8c1252db16"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/playbooks/worktree-cleanup.md",
+      "git_blob_sha1": "6f31ea3ce86afc7978f95ba5a67fc24950daa446"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/references/bugbot-triage.md",
+      "git_blob_sha1": "b2fc7d35712783707607cf2f39752885c8d5105c"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/references/comment-sicko.md",
+      "git_blob_sha1": "548e43f4c46bda9bff465797fabd9796450973ae"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/references/poteto-agent.md",
+      "git_blob_sha1": "31178471722f74fa18086841748454bbd9c99bb3"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/bootstrap.ts",
+      "git_blob_sha1": "d9c63e2007449a80000abe75ecaf7f2a0bd5826b"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/bun.lock",
+      "git_blob_sha1": "65f0c662f300a0f72b319ca93ea18f56219c2581"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/check-plan.mjs",
+      "git_blob_sha1": "cd71263a72f740fba7067e4f0d674d78484cee73"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/orch/orch.test.ts",
+      "git_blob_sha1": "9c234de724991083b4644e906a5f1358f8ef8dcc"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/orch/orch.ts",
+      "git_blob_sha1": "219ac17bd8805b45140eca7c429834be9ded1b7d"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/orch/store.ts",
+      "git_blob_sha1": "5e6c602fb670a6b5598977f5bf85d717cf797ef7"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/package.json",
+      "git_blob_sha1": "8a3dfe27c2d0221a786e1ce61963d51c55260725"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/watch-pr/cli.test.ts",
+      "git_blob_sha1": "0656b413e6c180858ca42981105944c45caf9dca"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/watch-pr/cli.ts",
+      "git_blob_sha1": "ec8a2f27c5ac24866b699e6395e7d1f32e595068"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/watch-pr/fakes.test-helper.ts",
+      "git_blob_sha1": "2312522cd7399334115a5f39fd6438aab7fc5aa5"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/watch-pr/github.test.ts",
+      "git_blob_sha1": "87f4048f08a63a54975c4ef2de8065375e751683"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/watch-pr/github.ts",
+      "git_blob_sha1": "79bc06fb682c5d99de7d48338b0a6ecd27a518da"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/watch-pr/policy.test.ts",
+      "git_blob_sha1": "0620ddedde46da8e763ab2a55ebceaad2aa6d0a7"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/watch-pr/policy.ts",
+      "git_blob_sha1": "4665be37e8f9afff1c9e1f5dd60d98e0d70c8c6c"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/watch-pr/render.ts",
+      "git_blob_sha1": "0e935839357335f24ab1bbc193d761495646ea99"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/watch-pr/tsconfig.json",
+      "git_blob_sha1": "477af90b05cbd24fcf974fd73cf331d5ac7379cc"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/watch-pr/types.compile.ts",
+      "git_blob_sha1": "1b53279c7f3e5da55703ed17d6ad0616254c5751"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/watch-pr/types.ts",
+      "git_blob_sha1": "b67144e0d757e0b61ff079f981ced0a98555ea9d"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/watch-pr/watch-pr",
+      "git_blob_sha1": "99807d577c3b006cfe6ee9e149cf2914bfd4afd6"
+    },
+    {
+      "path": ".agents/skills/poteto-mode/scripts/worktree-audit.sh",
+      "git_blob_sha1": "ecd45f30a008fd8d8865aca985a4144aa416854e"
+    },
+    {
+      "path": ".agents/skills/principle-attack-the-premise/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-attack-the-premise/SKILL.md",
+      "git_blob_sha1": "9ced4c3fa160fbb3706dc919f4b63a0f4c36a69c"
+    },
+    {
+      "path": ".agents/skills/principle-attack-the-premise/agents/openai.yaml",
+      "git_blob_sha1": "7cbf8f32b6eca76225a69284f71009edf13d9121"
+    },
+    {
+      "path": ".agents/skills/principle-attack-the-premise/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-boundary-discipline/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-boundary-discipline/SKILL.md",
+      "git_blob_sha1": "da25980cf508be5705d1a437130859fd74d951a9"
+    },
+    {
+      "path": ".agents/skills/principle-boundary-discipline/agents/openai.yaml",
+      "git_blob_sha1": "bcbaa358aa18546526cd9d4dff8a7f6033f3191e"
+    },
+    {
+      "path": ".agents/skills/principle-boundary-discipline/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-build-the-lever/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-build-the-lever/SKILL.md",
+      "git_blob_sha1": "41f915f0096fb0bf8961d821fea3460a760d2762"
+    },
+    {
+      "path": ".agents/skills/principle-build-the-lever/agents/openai.yaml",
+      "git_blob_sha1": "4a3c0d61056693ed9ddc4664a41b581c8e795bca"
+    },
+    {
+      "path": ".agents/skills/principle-build-the-lever/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-encode-lessons-in-structure/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-encode-lessons-in-structure/SKILL.md",
+      "git_blob_sha1": "e4de2e40be9da6713a3be42402cf8e2dc202665b"
+    },
+    {
+      "path": ".agents/skills/principle-encode-lessons-in-structure/agents/openai.yaml",
+      "git_blob_sha1": "4a85327fcf63a23bc137d41cb11f46a1cc4684d7"
+    },
+    {
+      "path": ".agents/skills/principle-encode-lessons-in-structure/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-exhaust-the-design-space/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-exhaust-the-design-space/SKILL.md",
+      "git_blob_sha1": "ef25185d8109ac23b9df56d0f64a6ec6b2ee83f4"
+    },
+    {
+      "path": ".agents/skills/principle-exhaust-the-design-space/agents/openai.yaml",
+      "git_blob_sha1": "434dc30f2e1f397fb3a5638430ffff2874cfd025"
+    },
+    {
+      "path": ".agents/skills/principle-exhaust-the-design-space/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-experience-first/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-experience-first/SKILL.md",
+      "git_blob_sha1": "5befc40c53d1b5139863decae5c71260b39eaa14"
+    },
+    {
+      "path": ".agents/skills/principle-experience-first/agents/openai.yaml",
+      "git_blob_sha1": "2c069f2ab2b48a168912c3328168d33e7e14e6eb"
+    },
+    {
+      "path": ".agents/skills/principle-experience-first/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-fix-root-causes/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-fix-root-causes/SKILL.md",
+      "git_blob_sha1": "24e65d0df06c5a79d34aa0bba85f81cbb15fdbe8"
+    },
+    {
+      "path": ".agents/skills/principle-fix-root-causes/agents/openai.yaml",
+      "git_blob_sha1": "3222d9af799573c373e6ed6606ed9d54ae781da6"
+    },
+    {
+      "path": ".agents/skills/principle-fix-root-causes/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-foundational-thinking/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-foundational-thinking/SKILL.md",
+      "git_blob_sha1": "7619bb2b029931b15a70a8eedd4158124218c3a2"
+    },
+    {
+      "path": ".agents/skills/principle-foundational-thinking/agents/openai.yaml",
+      "git_blob_sha1": "c5011901a5dc532d66f8885de32ecf65ab6ebe7c"
+    },
+    {
+      "path": ".agents/skills/principle-foundational-thinking/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-guard-the-context-window/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-guard-the-context-window/SKILL.md",
+      "git_blob_sha1": "a0c837f17908c134d9d9be4cd1b93a26ea453f2e"
+    },
+    {
+      "path": ".agents/skills/principle-guard-the-context-window/agents/openai.yaml",
+      "git_blob_sha1": "c1ba79e436577623fd7dc5a76409b5dd7676353b"
+    },
+    {
+      "path": ".agents/skills/principle-guard-the-context-window/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-laziness-protocol/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-laziness-protocol/SKILL.md",
+      "git_blob_sha1": "a26198ca52861026a8ec2898cb68c05d20ea8da4"
+    },
+    {
+      "path": ".agents/skills/principle-laziness-protocol/agents/openai.yaml",
+      "git_blob_sha1": "e98f0a1bae91498102578ef1acc58abbb8bb3c56"
+    },
+    {
+      "path": ".agents/skills/principle-laziness-protocol/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-make-operations-idempotent/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-make-operations-idempotent/SKILL.md",
+      "git_blob_sha1": "06220ab29b4cb2b8bcc66d9b246dac5985962aee"
+    },
+    {
+      "path": ".agents/skills/principle-make-operations-idempotent/agents/openai.yaml",
+      "git_blob_sha1": "85ec82202c2a2e5ec3391cb22eb9581116b9574d"
+    },
+    {
+      "path": ".agents/skills/principle-make-operations-idempotent/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-migrate-callers-then-delete-legacy-apis/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md",
+      "git_blob_sha1": "0e1f3f5896003cb427f1d7520cde1f5c50339679"
+    },
+    {
+      "path": ".agents/skills/principle-migrate-callers-then-delete-legacy-apis/agents/openai.yaml",
+      "git_blob_sha1": "1caa874efc847591966c34bce496c780081f7056"
+    },
+    {
+      "path": ".agents/skills/principle-migrate-callers-then-delete-legacy-apis/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-minimize-reader-load/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-minimize-reader-load/SKILL.md",
+      "git_blob_sha1": "d56c547bacdf73e4e586b16128251872af144c86"
+    },
+    {
+      "path": ".agents/skills/principle-minimize-reader-load/agents/openai.yaml",
+      "git_blob_sha1": "ebd477928aa8d20c7cd5cee6b1198796f68b932c"
+    },
+    {
+      "path": ".agents/skills/principle-minimize-reader-load/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-model-the-domain/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-model-the-domain/SKILL.md",
+      "git_blob_sha1": "d6e32039fb3e02c6b6c8b5a4510c9ac2ef8c3c0e"
+    },
+    {
+      "path": ".agents/skills/principle-model-the-domain/agents/openai.yaml",
+      "git_blob_sha1": "9b29ae10f064f8c6ed85e7124db7940b72b1676c"
+    },
+    {
+      "path": ".agents/skills/principle-model-the-domain/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-never-block-on-the-human/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-never-block-on-the-human/SKILL.md",
+      "git_blob_sha1": "0ab9a8c79ff059e8abc604f55680b8bc0927bfd7"
+    },
+    {
+      "path": ".agents/skills/principle-never-block-on-the-human/agents/openai.yaml",
+      "git_blob_sha1": "d98d7046a255571403dbf0d42f2eda76c8f5e7df"
+    },
+    {
+      "path": ".agents/skills/principle-never-block-on-the-human/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-outcome-oriented-execution/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-outcome-oriented-execution/SKILL.md",
+      "git_blob_sha1": "1f0f21a2c45a15e66a88723355ff0370eea5acac"
+    },
+    {
+      "path": ".agents/skills/principle-outcome-oriented-execution/agents/openai.yaml",
+      "git_blob_sha1": "03708cb63b817bba2f73e908d320958be721616c"
+    },
+    {
+      "path": ".agents/skills/principle-outcome-oriented-execution/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-prove-it-works/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-prove-it-works/SKILL.md",
+      "git_blob_sha1": "31a23ed483274ae76ce8e6c976ff6a455b94dfff"
+    },
+    {
+      "path": ".agents/skills/principle-prove-it-works/agents/openai.yaml",
+      "git_blob_sha1": "6c5281a983090b431063e43a73458e9d29faef8e"
+    },
+    {
+      "path": ".agents/skills/principle-prove-it-works/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-redesign-from-first-principles/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-redesign-from-first-principles/SKILL.md",
+      "git_blob_sha1": "66471138c0c283c1006e3fff2652c7dbb17df309"
+    },
+    {
+      "path": ".agents/skills/principle-redesign-from-first-principles/agents/openai.yaml",
+      "git_blob_sha1": "5a4e7ad83775533294320314fda94ec23d08bd3d"
+    },
+    {
+      "path": ".agents/skills/principle-redesign-from-first-principles/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-separate-before-serializing-shared-state/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-separate-before-serializing-shared-state/SKILL.md",
+      "git_blob_sha1": "d8f2def637dd67efd016c90639b4519c3791e5d0"
+    },
+    {
+      "path": ".agents/skills/principle-separate-before-serializing-shared-state/agents/openai.yaml",
+      "git_blob_sha1": "d9e5c81adac6fc60ec3202fb826bb8942940835b"
+    },
+    {
+      "path": ".agents/skills/principle-separate-before-serializing-shared-state/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-sequence-verifiable-units/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-sequence-verifiable-units/SKILL.md",
+      "git_blob_sha1": "49544254cc4894da1d9a7d908deb1528824c4a92"
+    },
+    {
+      "path": ".agents/skills/principle-sequence-verifiable-units/agents/openai.yaml",
+      "git_blob_sha1": "ae6bad660245961124f6e48a108afc8c293a91ea"
+    },
+    {
+      "path": ".agents/skills/principle-sequence-verifiable-units/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-subtract-before-you-add/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-subtract-before-you-add/SKILL.md",
+      "git_blob_sha1": "82c1539316a28f30208534230efa301617a7f127"
+    },
+    {
+      "path": ".agents/skills/principle-subtract-before-you-add/agents/openai.yaml",
+      "git_blob_sha1": "03ddb5b6405bd69e3a648c1e64852f02f4267a71"
+    },
+    {
+      "path": ".agents/skills/principle-subtract-before-you-add/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-test-behavior-not-implementation/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-test-behavior-not-implementation/SKILL.md",
+      "git_blob_sha1": "926cf74cbb54f50a602c5e3e87d2206a9fc51254"
+    },
+    {
+      "path": ".agents/skills/principle-test-behavior-not-implementation/agents/openai.yaml",
+      "git_blob_sha1": "4a552b8f2017fd4b93ea4e1cde0929ea4e1a4489"
+    },
+    {
+      "path": ".agents/skills/principle-test-behavior-not-implementation/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/principle-type-system-discipline/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/principle-type-system-discipline/SKILL.md",
+      "git_blob_sha1": "94f815fd567c7da68f0ac6f3ecd9e0b8099208bc"
+    },
+    {
+      "path": ".agents/skills/principle-type-system-discipline/agents/openai.yaml",
+      "git_blob_sha1": "056a793b42b2b0e55a74223c5985aab4628fa04d"
+    },
+    {
+      "path": ".agents/skills/principle-type-system-discipline/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/recall/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/recall/SKILL.md",
+      "git_blob_sha1": "2f688adf6e0c5e00287539d0c69995d1cffc63b2"
+    },
+    {
+      "path": ".agents/skills/recall/agents/openai.yaml",
+      "git_blob_sha1": "cda222fc0bfe8d165bc4439755504aa02fd6b765"
+    },
+    {
+      "path": ".agents/skills/recall/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/reflect/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/reflect/SKILL.md",
+      "git_blob_sha1": "a7990552153874514e1fcb798df1d7d240a43a6f"
+    },
+    {
+      "path": ".agents/skills/reflect/agents/openai.yaml",
+      "git_blob_sha1": "8aa22dfcb50484e0894d0fde292edf829caee6f0"
+    },
+    {
+      "path": ".agents/skills/reflect/references/divergent-reviewer.md",
+      "git_blob_sha1": "fcd1b89e95f616589655a54ca5317be006a25bfc"
+    },
+    {
+      "path": ".agents/skills/reflect/references/judgment-reviewer.md",
+      "git_blob_sha1": "4aeb7f38db01a95c74020d8a4fffde289637ca86"
+    },
+    {
+      "path": ".agents/skills/reflect/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/reflect/references/synthesizer.md",
+      "git_blob_sha1": "d0e78195186c0dd6cfdc87ba19402ea8cd2aa385"
+    },
+    {
+      "path": ".agents/skills/reflect/references/tooling-reviewer.md",
+      "git_blob_sha1": "c2392c4b47f8a17ddc4a875f50057c164e2dacd5"
+    },
+    {
+      "path": ".agents/skills/setup-pstack/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/setup-pstack/SKILL.md",
+      "git_blob_sha1": "50d8236140b95246293d39d8c1448ef0fe9917d7"
+    },
+    {
+      "path": ".agents/skills/setup-pstack/agents/openai.yaml",
+      "git_blob_sha1": "453ccfb81cde568944753cd026de80e4ff06969e"
+    },
+    {
+      "path": ".agents/skills/setup-pstack/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/show-me-your-work/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/show-me-your-work/SKILL.md",
+      "git_blob_sha1": "b5d9186edee11b7a99ec0c9bb0c2d5d39af2a5ce"
+    },
+    {
+      "path": ".agents/skills/show-me-your-work/agents/openai.yaml",
+      "git_blob_sha1": "cf7ee6dd116b4ceeecb3c6d118a5522f2b7f8a00"
+    },
+    {
+      "path": ".agents/skills/show-me-your-work/references/decision-log-template.tsv",
+      "git_blob_sha1": "db220376ecb8c582a6a4f6575a8f26469603a38d"
+    },
+    {
+      "path": ".agents/skills/show-me-your-work/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/show-me-your-work/scripts/log.sh",
+      "git_blob_sha1": "523e2a74ee15bfe6528c795a347827f04ecc5e95"
+    },
+    {
+      "path": ".agents/skills/swarm/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/swarm/SKILL.md",
+      "git_blob_sha1": "70c56e28e67297335b124edc3082a39f07508823"
+    },
+    {
+      "path": ".agents/skills/swarm/agents/openai.yaml",
+      "git_blob_sha1": "4498d50e9a8a7854252e50a8528dd728980492ca"
+    },
+    {
+      "path": ".agents/skills/swarm/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/tdd/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/tdd/SKILL.md",
+      "git_blob_sha1": "0a8b28cc7bbbf57c1f6282ba661c7db8073caeb7"
+    },
+    {
+      "path": ".agents/skills/tdd/agents/openai.yaml",
+      "git_blob_sha1": "76c5db3938c4bcebe62b7ce534a4b7912c7276d0"
+    },
+    {
+      "path": ".agents/skills/tdd/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/teach/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/teach/SKILL.md",
+      "git_blob_sha1": "0877e9fd9f6d42af6e9183a6434b24495a63da60"
+    },
+    {
+      "path": ".agents/skills/teach/agents/openai.yaml",
+      "git_blob_sha1": "4afec7546db7efcd888a7073939cc17048d6fb5e"
+    },
+    {
+      "path": ".agents/skills/teach/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/technical-writing/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/technical-writing/SKILL.md",
+      "git_blob_sha1": "acd374054f4be9dfcd6345c4888e883427f04609"
+    },
+    {
+      "path": ".agents/skills/technical-writing/agents/openai.yaml",
+      "git_blob_sha1": "1ee042be3473c9593fca9486b2016d5d5e510412"
+    },
+    {
+      "path": ".agents/skills/technical-writing/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/typescript-best-practices/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/typescript-best-practices/SKILL.md",
+      "git_blob_sha1": "61dce4df3708dbc17eb2a9658400c80082275a56"
+    },
+    {
+      "path": ".agents/skills/typescript-best-practices/agents/openai.yaml",
+      "git_blob_sha1": "6b88ab4d281496833bc924a9bfe21b1f24671883"
+    },
+    {
+      "path": ".agents/skills/typescript-best-practices/references/patterns.md",
+      "git_blob_sha1": "f44d22ffe9130c5340d55a2fa57028c6959479cb"
+    },
+    {
+      "path": ".agents/skills/typescript-best-practices/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/unslop/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/unslop/SKILL.md",
+      "git_blob_sha1": "c0429de63606500fa38917f19307ec4a1ffb8d5f"
+    },
+    {
+      "path": ".agents/skills/unslop/agents/openai.yaml",
+      "git_blob_sha1": "c04321a292941d666d1a37a427c2cb871e4b4372"
+    },
+    {
+      "path": ".agents/skills/unslop/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/why/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/skills/why/SKILL.md",
+      "git_blob_sha1": "b688e493403742454524ce2392ec0ab8c4d29593"
+    },
+    {
+      "path": ".agents/skills/why/agents/openai.yaml",
+      "git_blob_sha1": "b5d0a976a3ef1c6105b5f2879c616b17b89d8820"
+    },
+    {
+      "path": ".agents/skills/why/references/epistemics.md",
+      "git_blob_sha1": "3732bf6881b60d1337fa3498574452a85d33ba30"
+    },
+    {
+      "path": ".agents/skills/why/references/investigator-prompt.md",
+      "git_blob_sha1": "3b56af44c589833508f4605cfdd4432b39a16739"
+    },
+    {
+      "path": ".agents/skills/why/references/pstack-runtime.md",
+      "git_blob_sha1": "90ce3cbc5e1b4385c0261011997b4b5db3ee7a1e"
+    },
+    {
+      "path": ".agents/skills/why/references/source-playbook.md",
+      "git_blob_sha1": "aa3d877cd539763ff05e266ae0a02dd811441e2b"
+    },
+    {
+      "path": ".agents/skills/why/references/sources/code-archaeology.md",
+      "git_blob_sha1": "32d5f97f8d2d3974c668f5f0392737b7e8e25afd"
+    },
+    {
+      "path": ".agents/skills/why/references/sources/databricks.md",
+      "git_blob_sha1": "2770763ff5d0d1ad004abcc9a0138c9537ad1978"
+    },
+    {
+      "path": ".agents/skills/why/references/sources/datadog.md",
+      "git_blob_sha1": "d8363b1c1d1c7eadb15d47abd83bf70537c39620"
+    },
+    {
+      "path": ".agents/skills/why/references/sources/incident-postmortem.md",
+      "git_blob_sha1": "450d6e52f25b1b41f741cb3e9c93e1c74ef858b4"
+    },
+    {
+      "path": ".agents/skills/why/references/sources/linear.md",
+      "git_blob_sha1": "899c643c078f322afe6ae0ef78a007f8ffd356c1"
+    },
+    {
+      "path": ".agents/skills/why/references/sources/notion.md",
+      "git_blob_sha1": "d16230a4105fd1dacf870da0950a38faeb9381e6"
+    },
+    {
+      "path": ".agents/skills/why/references/sources/sentry.md",
+      "git_blob_sha1": "2b7cf6f3098ee868547dc4e69efacfe9c255246b"
+    },
+    {
+      "path": ".agents/skills/why/references/sources/slack.md",
+      "git_blob_sha1": "863a527d60e4e055e680834ef8098ea04273a1ae"
+    },
+    {
+      "path": ".agents/skills/why/references/synthesizer-prompt.md",
+      "git_blob_sha1": "a38d44ed82d303445962892d993d54e77459b19e"
+    },
+    {
+      "path": ".agents/pstack-port/LICENSE",
+      "git_blob_sha1": "6b5400237fdf6545be0b8fae370d6f2fcff8fb25"
+    },
+    {
+      "path": ".agents/pstack-port/NOTICE.md",
+      "git_blob_sha1": "c00738c4d92346b632e0993c645839d89d7b3e14"
+    },
+    {
+      "path": ".agents/pstack-port/README.md",
+      "git_blob_sha1": "d4dc2329e5b512bd486bc45607b0c7b53fccb1c1"
+    }
+  ],
+  "compatibility": "Independent community port with Codex agents/openai.yaml metadata and bundled portable runtime contracts. All roles inherit the parent model by default. No global host configuration, hooks, custom agent presets, or model settings were installed."
+}

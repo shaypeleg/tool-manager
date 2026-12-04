@@ -1,0 +1,21 @@
+# Build checklist
+
+The [build plan](planning.md) explains the sequence. These checks describe future work. No application, benchmark, or deployment has run.
+
+## First end-to-end milestone
+
+- [ ] From the Node.js host, complete discovery and billing-policy MCP handshakes over Streamable HTTP and a UTCP invoice request over HTTPS. Use the exact versions in the reviewed JSON catalog. Pin the library versions that complete both provider flows.
+- [ ] Ask for the fixture invoice amount and the dispute deadline. Repeat with several paraphrases of each request. Include both permitted tools as plausible candidates and omit tool names from the prompts. Verify the selected version, the request observed at the intended provider, and the result returned through the framework. Record correct selections over attempts, turns, tokens, and time to first correct result for each task.
+- [ ] Search, describe, and request a restricted tool by its known ID using a denied discovery identity. Verify the service withholds restricted metadata. For a catalog-visible tool excluded by host policy, verify the SDK withholds it from the model and refuses direct selection.
+- [ ] Let two authenticated users select the same invoice tool backed by one service account. Allow only one user to read the fixture invoice. Count provider requests: one for the allowed lookup and zero for the denied lookup. Repeat the denied call using a remembered handle. Missing credentials or an unavailable authorizer must also prevent dispatch.
+- [ ] Inspect the actual model requests before setup, after setup, and after task end. Only the ready selected provider tool should become callable, and it must disappear at task end. Verify that a cached handle still requires selection and authorization in the next task. Attempt a destination override and an unapproved redirect. Check that neither can receive the credential and that model-visible outputs and diagnostics omit secrets.
+- [ ] Make discovery unavailable after a successful approval check. With a controlled clock, allow an otherwise permitted call at 299 seconds and block a new call at 300. Reconnect, revalidate, and confirm that a learned retirement blocks new calls while an already-dispatched call can finish.
+- [ ] Reorder JSON object keys and confirm the definition still matches. Change a reviewed description or schema on the open MCP connection without changing its version or the catalog. Exercise both a provider change signal and a missed signal followed by a call at the provider comparison deadline. Verify that the changed tool receives no call after detection and stays blocked pending human review. Execute the unchanged UTCP tool. Verify that fresh catalog approval cannot renew a stale provider comparison. A failed required metadata read must block use. Also check that changes to advertised UTCP method, destination, or argument mapping fail comparison.
+- [ ] Use the observed agent runs to confirm or revise the single framework exposure mechanism and decide which discovery operations need a model turn. Record the choice in [decisions](docs/decisions.md) before stabilizing the SDK interface.
+
+## Before a team pilot
+
+- [ ] Run the milestone suite from a clean host with the packaged SDK. Include user and service credentials, schema rejection, timeouts and response limits, absence of an automatic retry after an ambiguous write, and a denied cross-user handle reuse.
+- [ ] Publish a reviewed upgrade. Verify that an existing handle keeps its permitted exact version, that a missing version fails, and that an added upstream tool stays unavailable. With two approved tools on one MCP provider, change one definition and verify that the other remains usable.
+- [ ] Verify that normal discovery credentials cannot publish. Reject an invalid candidate while continuing to serve the previous valid revision. Rehearse the [rollback procedure](planning.md#before-a-team-pilot) with a fresh client and verify that retired access stays blocked.
+- [ ] Document the supported configuration, operational limits, and recovery steps. Review outstanding proposal decisions before exposing them in the public SDK. Reuse the same behavior suite for release verification.

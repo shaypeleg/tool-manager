@@ -1,0 +1,8 @@
+ts	phase	decision	why	evidence	result
+2026-12-04T06:26:18Z	frame	Capture the conversation as five linked design documents	Keep explanations and proposed usage separate without adding implementation	README.md	drafted
+2026-12-04T06:26:18Z	decisions	Separate explicit requirements from working proposals and open questions	The user chose human review but did not choose a language or credential architecture	docs/decisions.md	drafted
+2026-12-04T06:26:18Z	examples	Label SDK examples as an unimplemented interface proposal	There is no SDK or server implementation to run	docs/sdk-usage.md	drafted
+2026-12-04T06:28:27Z	review	Corrected the decision status of client pin migration and the setup-success execution branch	The reviewer found those two draft statements overstated or contradicted the discussion	.audit/documentation-review.md	corrected
+2026-12-04T06:28:27Z	verification	Checked links, examples, headings, and all three Mermaid definitions	Verify the saved documentation directly; these checks do not prove runtime behavior	docs/architecture.md	syntax and structural checks passed; visual layout not rendered
+2026-12-04T06:28:27Z	limitation	Used an inherited-model Codex reviewer	The requested Cursor agent type and a cross-vendor model were unavailable	.audit/documentation-review.md	cross-vendor review not verified
+2026-12-04T06:29:07Z	saved	Saved the reviewed documentation and audit files in the requested project	The user requested project documentation and the staged files passed the checks	README.md	saved and byte-verified

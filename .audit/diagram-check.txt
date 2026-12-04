@@ -1,0 +1,4 @@
+PASS: docs/architecture.md diagram 1 (flowchart-v2)
+PASS: docs/architecture.md diagram 2 (sequence)
+PASS: docs/architecture.md diagram 3 (flowchart-v2)
+Mermaid syntax checked. Visual layout was not rendered.
