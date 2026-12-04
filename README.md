@@ -1,10 +1,10 @@
 # Tool Server Manager
 
-Tool Server Manager is a proposed tool discovery service and reusable agent SDK. It helps an agent find suitable tools, connect to approved versions, and execute calls through UTCP or MCP.
+Tool Server Manager is a tool discovery service and prototype agent SDK. It helps an agent find suitable tools, connect to approved versions, and execute calls through UTCP or MCP.
 
-**Status: design documentation.** This repository does not yet contain an implemented server, SDK, or runnable integration. The SDK names and examples describe a proposed interface.
+**Local prototype.** The repository includes authenticated MCP discovery, a task-scoped runtime, and HTTPS billing fixtures. SDK interfaces remain provisional. Live model selection measurements and pilot deployment remain outstanding.
 
-This documentation captures the design discussion on December 4, 2026. [Decisions and open questions](docs/decisions.md) distinguish explicit requirements from working proposals.
+The design documentation captures the discussion on December 4, 2026. [Decisions and open questions](docs/decisions.md) distinguish explicit requirements from working proposals. [Run the prototype](docs/run-prototype.md) for local commands and verification limits.
 
 ## First release
 
@@ -20,7 +20,7 @@ The billing examples exercise the design. The SDK is intended for other workflow
 
 ## First milestone
 
-The prototype will use TypeScript on Node.js with the Vercel AI SDK. A reviewed JSON catalog lists a UTCP invoice lookup and an MCP billing-policy lookup. The [milestone decision](docs/decisions.md#e04-first-milestone-defaults) sets the provisional stack, transports, and task-scoped tool flow. The first demonstration must return the correct result through each protocol, deny an unauthorized resource request before dispatch, enforce approval expiry during a discovery outage, and detect a changed provider definition on an open connection. The [build plan](planning.md) explains how selection accuracy, model turns, tokens, and time to first correct result will guide the SDK design.
+The prototype uses TypeScript on Node.js with the Vercel AI SDK. A reviewed JSON catalog lists a UTCP invoice lookup and an MCP billing-policy lookup. The [milestone decision](docs/decisions.md#e04-first-milestone-defaults) sets the provisional stack, transports, and task-scoped tool flow. The first demonstration must return the correct result through each protocol, deny an unauthorized resource request before dispatch, enforce approval expiry during a discovery outage, and detect a changed provider definition on an open connection. The [build plan](planning.md) explains how selection accuracy, model turns, tokens, and time to first correct result will guide the SDK design.
 
 ## Motivation
 

@@ -1,0 +1,79 @@
+{
+  "revision": 1,
+  "tools": [
+    {
+      "id": "billing.lookup_invoice",
+      "version": "1.2",
+      "status": "approved",
+      "visibility": ["alice", "bob"],
+      "credential": { "kind": "service", "audience": "https://fixture.invalid/" },
+      "definition": {
+        "name": "lookup_invoice",
+        "description": "Retrieve the amount due and currency for one invoice by its invoice ID.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "invoice_id": { "type": "string", "minLength": 1 } },
+          "required": ["invoice_id"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "invoice_id": { "type": "string" },
+            "amount_due": { "type": "number" },
+            "currency": { "type": "string" }
+          },
+          "required": ["invoice_id", "amount_due", "currency"],
+          "additionalProperties": false
+        }
+      },
+      "target": {
+        "protocol": "utcp",
+        "manual": "https://fixture.invalid/manual",
+        "callTemplate": {
+          "call_template_type": "http",
+          "http_method": "GET",
+          "url": "https://fixture.invalid/invoices/{invoice_id}"
+        }
+      }
+    },
+    {
+      "id": "billing.dispute_policy",
+      "version": "1.0",
+      "status": "approved",
+      "visibility": ["alice", "bob"],
+      "credential": { "kind": "service", "audience": "https://fixture.invalid/" },
+      "definition": {
+        "name": "dispute_policy",
+        "description": "Read the billing policy that states how many days customers have to dispute an invoice.",
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        "outputSchema": {
+          "type": "object",
+          "properties": { "dispute_days": { "type": "integer" } },
+          "required": ["dispute_days"],
+          "additionalProperties": false
+        }
+      },
+      "target": { "protocol": "mcp", "endpoint": "https://fixture.invalid/policy" }
+    },
+    {
+      "id": "billing.restricted",
+      "version": "1.0",
+      "status": "approved",
+      "visibility": ["alice"],
+      "credential": { "kind": "service", "audience": "https://fixture.invalid/" },
+      "definition": {
+        "name": "restricted_policy",
+        "description": "Read restricted internal billing policy metadata.",
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        "outputSchema": {
+          "type": "object",
+          "properties": { "dispute_days": { "type": "integer" } },
+          "required": ["dispute_days"],
+          "additionalProperties": false
+        }
+      },
+      "target": { "protocol": "mcp", "endpoint": "https://fixture.invalid/policy" }
+    }
+  ]
+}

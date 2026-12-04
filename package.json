@@ -1,0 +1,26 @@
+{
+  "name": "tool-server-manager",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.12.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --outDir dist --declaration",
+    "test": "node scripts/with-test-ca.mjs --test test/*.test.ts",
+    "demo": "node scripts/with-test-ca.mjs scripts/demo.ts",
+    "eval": "node scripts/with-test-ca.mjs scripts/evaluate.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "ai": "7.1.0",
+    "ajv": "8.20.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2"
+  }
+}

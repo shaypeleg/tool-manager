@@ -1,6 +1,6 @@
 # Proposed SDK usage
 
-This guide describes how an application would use the proposed SDK. **The SDK is not implemented.** There is no package to install, and the examples are not runnable integrations.
+This guide describes the proposed SDK behavior. A local prototype now implements the core runtime. Follow [Run the prototype](run-prototype.md) for executable commands. This guide's examples remain conceptual, and no stable SDK package is published.
 
 The first milestone uses a TypeScript host on Node.js with the Vercel AI SDK. Public SDK signatures and result types remain provisional. The [milestone decision](decisions.md#e04-first-milestone-defaults) records the defaults and the evidence needed to keep them.
 

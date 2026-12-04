@@ -1,0 +1,315 @@
+import { parseCatalog, validator } from './catalog.ts';
+import { connectDiscovery } from './discovery.ts';
+import { canonical, deepFreeze, fail, publicCandidate, safeCode, ToolError } from './domain.ts';
+import type { ApprovedTool, Caller, Candidate, FailureCode, JsonObject, SelectedTool, Task, TaskContext } from './domain.ts';
+import { openProvider } from './providers.ts';
+import type { Provider } from './providers.ts';
+import type { NetworkLimits } from './network.ts';
+
+const freshnessMs = 300_000;
+function containsSecret(value: unknown, secret: string): boolean {
+  if (typeof value === 'string') return value.includes(secret);
+  if (Array.isArray(value)) return value.some(item => containsSecret(item, secret));
+  if (value !== null && typeof value === 'object') return Object.entries(value).some(([key, item]) => key.includes(secret) || containsSecret(item, secret));
+  return false;
+}
+type ConnectionState = { kind: 'unverified' } | { kind: 'usable' } | { kind: 'blocked'; code: FailureCode };
+interface Connection {
+  tool: ApprovedTool;
+  state: ConnectionState;
+  approvedAt: number;
+  comparedAt: number;
+  generation: number;
+  comparedGeneration: number;
+  secret: string;
+  provider: Provider | undefined;
+  initializing: Promise<void>;
+}
+export interface RuntimeOptions {
+  discovery: { url: string; credential(caller: Readonly<Caller>): Promise<string | undefined> };
+  credentials(context: Readonly<TaskContext>, tool: Readonly<ApprovedTool>): Promise<string | undefined>;
+  canSelect(context: Readonly<TaskContext>, candidate: Readonly<Candidate>): Promise<boolean>;
+  authorize(context: Readonly<TaskContext>, tool: Readonly<ApprovedTool>, args: Readonly<JsonObject>): Promise<boolean>;
+  now?: () => number;
+  limits?: NetworkLimits;
+}
+export function createRuntime(options: RuntimeOptions) {
+  const now = options.now ?? (() => performance.now());
+  const retirements = new Set<string>();
+  const mismatches = new Set<string>();
+  const knownSecrets = new Set<string>();
+  type Discovery = Awaited<ReturnType<typeof connectDiscovery>>;
+  const pendingOpens = new Set<Promise<{ close(): Promise<void> }>>();
+  const sessions = new Map<string, { caller: Readonly<Caller>; discovery: Discovery | undefined; opening: Promise<Discovery> | undefined; connections: Map<string, Connection> }>();
+  let closed = false;
+  function assertOpen() { if (closed) fail('task_ended'); }
+  function checkRestriction(connection: Connection) {
+    if (retirements.has(canonical([connection.tool.id, connection.tool.version]))) fail('retired');
+    if (mismatches.has(fingerprint(connection.tool))) fail('definition_mismatch');
+    if (connection.state.kind === 'blocked') fail(connection.state.code);
+  }
+  function fingerprint(tool: ApprovedTool) {
+    return canonical([tool.id, tool.version, tool.definition, tool.target, tool.credential]);
+  }
+  function restrict(id: string, version: string, code: FailureCode, owner?: Connection) {
+    if (owner) owner.state = { kind: 'blocked', code };
+    if (code === 'retired') retirements.add(canonical([id, version]));
+    if (code === 'definition_mismatch' && owner) mismatches.add(fingerprint(owner.tool));
+    for (const session of sessions.values()) for (const connection of session.connections.values()) {
+      if (code === 'retired' && connection.tool.id === id && connection.tool.version === version
+        || code === 'definition_mismatch' && owner && fingerprint(connection.tool) === fingerprint(owner.tool)) {
+        connection.state = { kind: 'blocked', code };
+      }
+    }
+  }
+  function rejectSecrets(value: unknown, snapshot: readonly string[] = []) {
+    if ([...knownSecrets, ...snapshot].some(secret => containsSecret(value, secret))) fail('invalid_result');
+  }
+  function trackOpen<T extends { close(): Promise<void> }>(promise: Promise<T>): Promise<T> {
+    const tracked = promise.then(async connection => {
+      if (closed) { await connection.close().catch(() => {}); fail('task_ended'); }
+      return connection;
+    });
+    pendingOpens.add(tracked);
+    void tracked.then(() => pendingOpens.delete(tracked), () => pendingOpens.delete(tracked));
+    return tracked;
+  }
+  async function discoveryFor(caller: Readonly<Caller>) {
+    assertOpen();
+    const key = canonical(caller);
+    let session = sessions.get(key);
+    if (!session) {
+      session = { caller, discovery: undefined, opening: undefined, connections: new Map() };
+      sessions.set(key, session);
+    }
+    if (!session.discovery) {
+      const owner = session;
+      owner.opening ??= (async () => {
+        let credential: string | undefined;
+        try { credential = await options.discovery.credential(caller); } catch { fail('unauthorized'); }
+        assertOpen();
+        if (!credential) fail('unauthorized');
+        knownSecrets.add(credential);
+        const discovery = await trackOpen(connectDiscovery(options.discovery.url, credential, caller.id, options.limits));
+        owner.discovery = discovery;
+        return discovery;
+      })();
+      try { await owner.opening; }
+      catch (error) { throw new ToolError(safeCode(error, 'approval_unavailable')); }
+      finally { owner.opening = undefined; }
+    }
+    return session;
+  }
+  async function approve(session: Awaited<ReturnType<typeof discoveryFor>>, connection: Connection) {
+    checkRestriction(connection);
+    try {
+      const prepared = await session.discovery!.prepare(connection.tool.id, connection.tool.version);
+      if (prepared.principal !== session.caller.id) fail('unauthorized');
+      if (canonical(prepared.tool) !== canonical(connection.tool)) fail('definition_mismatch');
+      checkRestriction(connection);
+      connection.approvedAt = now();
+    } catch (error) {
+      const code = safeCode(error, 'approval_unavailable');
+      if (['retired', 'not_found', 'denied', 'definition_mismatch', 'unauthorized'].includes(code)) restrict(connection.tool.id, connection.tool.version, code, connection);
+      connection.approvedAt = -Infinity;
+      throw new ToolError(code);
+    }
+  }
+  async function verify(connection: Connection) {
+    checkRestriction(connection);
+    connection.state = { kind: 'unverified' };
+    const generation = connection.generation;
+    try {
+      await connection.provider!.compare();
+      checkRestriction(connection);
+      if (connection.generation !== generation) fail('admission_changed');
+      connection.comparedAt = now();
+      connection.comparedGeneration = generation;
+      connection.state = { kind: 'usable' };
+    } catch (error) {
+      connection.comparedAt = -Infinity;
+      const code = safeCode(error, 'metadata_unavailable');
+      if (code === 'definition_mismatch') restrict(connection.tool.id, connection.tool.version, code, connection);
+      throw new ToolError(code);
+    }
+  }
+  const runtime = {
+    async task<T>(callerInput: Caller, taskId: string, body: (task: Task) => Promise<T>): Promise<T> {
+      assertOpen();
+      if (!callerInput.id || !callerInput.policyContext || !callerInput.credentialContext || !taskId) fail('unauthorized');
+      const caller = deepFreeze(structuredClone(callerInput));
+      const context = deepFreeze({ caller, taskId });
+      let active = true;
+      const selected = new Map<string, Connection>();
+      function assertActive() { assertOpen(); if (!active) fail('task_ended'); }
+      async function permitted(candidate: Candidate) {
+        try { return await options.canSelect(context, deepFreeze(structuredClone(candidate))) === true; }
+        catch { return false; }
+      }
+      const task: Task = {
+        async search(query) {
+          assertActive();
+          try {
+            const session = await discoveryFor(caller);
+            const candidates = await session.discovery!.search(query);
+            const allowed: Candidate[] = [];
+            for (const candidate of candidates) if (await permitted(candidate)) { rejectSecrets(candidate); allowed.push(candidate); }
+            assertActive();
+            return deepFreeze(allowed);
+          } catch (error) { throw new ToolError(safeCode(error, 'approval_unavailable')); }
+        },
+        async select(id, version) {
+          assertActive();
+          const session = await discoveryFor(caller);
+          const key = canonical([id, version]);
+          if (retirements.has(key)) fail('retired');
+          let connection = session.connections.get(key);
+          if (connection?.state.kind === 'blocked') fail(connection.state.code);
+          try {
+            const prepared = await session.discovery!.prepare(id, version);
+            if (prepared.principal !== caller.id) fail('unauthorized');
+            const tool = deepFreeze(parseCatalog({ revision: prepared.revision, tools: [prepared.tool] }).tools[0]!);
+            if (!await permitted(publicCandidate(tool))) fail('denied');
+            if (mismatches.has(fingerprint(tool))) fail('definition_mismatch');
+            assertActive();
+            connection = session.connections.get(key);
+            if (connection) checkRestriction(connection);
+            if (!connection) {
+              connection = { tool, state: { kind: 'unverified' }, approvedAt: now(), comparedAt: -Infinity,
+                generation: 0, comparedGeneration: -1, secret: '', provider: undefined, initializing: Promise.resolve() };
+              session.connections.set(key, connection);
+            } else {
+              if (canonical(tool) !== canonical(connection.tool)) fail('definition_mismatch');
+              connection.approvedAt = now();
+            }
+            await ensureCredential(connection);
+            if (!freshProvider(connection)) await verify(connection);
+            rejectSecrets(tool.definition);
+            assertActive();
+            checkRestriction(connection);
+            selected.set(key, connection);
+            const bound = connection;
+            return Object.freeze({ id, version, definition: deepFreeze(structuredClone(tool.definition)),
+              call: async (input: unknown) => {
+                assertActive();
+                if (selected.get(key) !== bound) fail('denied');
+                let args: JsonObject;
+                try {
+                  const cloned: unknown = structuredClone(input);
+                  if (!validator(bound.tool.definition.inputSchema)(cloned)) fail('invalid_arguments');
+                  args = deepFreeze(cloned as JsonObject);
+                } catch { return fail('invalid_arguments'); }
+                for (let attempt = 0; attempt < 3; attempt++) {
+                  assertActive();
+                  checkRestriction(bound);
+                  if (!await permitted(publicCandidate(bound.tool))) fail('denied');
+                  if (!freshApproval(bound)) await approve(session, bound);
+                  const secret = await ensureCredential(bound);
+                  if (!freshProvider(bound)) await verify(bound);
+                  if (bound.secret !== secret) continue;
+                  const provider = bound.provider!;
+                  const generation = bound.generation;
+                  let authorized = false;
+                  try { authorized = await options.authorize(context, bound.tool, args) === true; } catch { fail('denied'); }
+                  if (!authorized) fail('denied');
+                  assertActive();
+                  checkRestriction(bound);
+                  if (!freshApproval(bound) || !freshProvider(bound) || bound.secret !== secret || bound.provider !== provider || bound.generation !== generation) continue;
+                  const secretsAtDispatch = [...knownSecrets];
+                  try {
+                    const result = await provider.call(args);
+                    if (!validator(bound.tool.definition.outputSchema)(result)) fail('invalid_result');
+                    rejectSecrets(result, secretsAtDispatch);
+                    return result as JsonObject;
+                  } catch (error) { throw new ToolError(safeCode(error, 'provider_unavailable')); }
+                }
+                return fail('admission_changed');
+              },
+            } satisfies SelectedTool);
+          } catch (error) {
+            const code = safeCode(error, 'approval_unavailable');
+            if (['retired', 'not_found', 'definition_mismatch'].includes(code)) restrict(id, version, code, connection);
+            throw new ToolError(code);
+          }
+        },
+      };
+      async function ensureCredential(connection: Connection) {
+        let secret: string | undefined;
+        try { secret = await options.credentials(context, connection.tool); } catch { fail('setup_required'); }
+        assertActive();
+        if (!secret) fail('setup_required');
+        knownSecrets.add(secret);
+        const previous = connection.initializing;
+        let release!: () => void;
+        connection.initializing = new Promise<void>(resolve => { release = resolve; });
+        await previous;
+        try {
+          assertActive();
+          checkRestriction(connection);
+          if (connection.secret !== secret || !connection.provider) {
+            const old = connection.provider;
+            connection.provider = undefined;
+            connection.generation++;
+            connection.comparedAt = -Infinity;
+            await old?.close().catch(() => {});
+            assertActive();
+            const provider = await trackOpen(openProvider(connection.tool, secret, () => {
+              connection.generation++;
+              connection.comparedAt = -Infinity;
+            }, options.limits));
+            if (closed || connection.state.kind === 'blocked') {
+              await provider.close().catch(() => {});
+              assertOpen();
+              checkRestriction(connection);
+            }
+            connection.provider = provider;
+            connection.secret = secret;
+          }
+        } finally { release(); }
+        return secret;
+      }
+      try { return await body(task); } finally { active = false; selected.clear(); }
+    },
+    async reconnectDiscovery(callerInput: Caller) {
+      const caller = deepFreeze(structuredClone(callerInput));
+      const key = canonical(caller);
+      const old = sessions.get(key);
+      if (old) {
+        for (const connection of old.connections.values()) connection.approvedAt = -Infinity;
+        await old.discovery?.close().catch(() => {});
+        old.discovery = undefined;
+      }
+      const session = await discoveryFor(caller);
+      for (const connection of session.connections.values()) await approve(session, connection);
+    },
+    async reconnectProviders(callerInput: Caller) {
+      const session = sessions.get(canonical(callerInput));
+      if (!session) return;
+      for (const connection of session.connections.values()) {
+        connection.generation++;
+        connection.comparedAt = -Infinity;
+        await connection.provider?.close().catch(() => {});
+        connection.provider = undefined;
+      }
+    },
+    async close() {
+      closed = true;
+      await Promise.allSettled([...pendingOpens, ...[...sessions.values()].flatMap(session => [session.opening, ...[...session.connections.values()].map(connection => connection.initializing)])]);
+      await Promise.all([...sessions.values()].flatMap(session => [
+        session.discovery?.close().catch(() => {}),
+        ...[...session.connections.values()].map(connection => connection.provider?.close().catch(() => {})),
+      ]));
+      sessions.clear();
+      knownSecrets.clear();
+      retirements.clear();
+      mismatches.clear();
+    },
+  };
+  function freshApproval(connection: Connection) { const age = now() - connection.approvedAt; return age >= 0 && age < freshnessMs; }
+  function freshProvider(connection: Connection) {
+    const age = now() - connection.comparedAt;
+    return connection.state.kind === 'usable' && age >= 0 && age < freshnessMs && connection.comparedGeneration === connection.generation;
+  }
+  return runtime;
+}
+export type Runtime = ReturnType<typeof createRuntime>;
