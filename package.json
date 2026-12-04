@@ -15,6 +15,7 @@
     "service": "node --env-file-if-exists=.local/services.env scripts/with-environment.mjs scripts/development.ts service",
     "agent": "node --env-file-if-exists=.env --env-file-if-exists=.local/services.env scripts/with-environment.mjs scripts/development.ts agent",
     "inspect": "node --env-file-if-exists=.local/services.env scripts/with-environment.mjs scripts/development.ts inspect",
+    "verify:container": "node scripts/verify-container.mjs",
     "eval": "node --env-file-if-exists=.env scripts/with-test-ca.mjs scripts/evaluate.ts"
   },
   "dependencies": {

@@ -106,12 +106,28 @@ For automation, use `npm --silent run agent` with `--json` to omit npm's command
 
 The [requirements](runtime-requirements.md) distinguish this development stack from pilot deployment, durable catalog publication, and the optional browser viewer.
 
-## Verify container packaging separately
+## Build the container image
 
 The [Containerfile](../Containerfile) defines a non-root service/client image. When a local container engine is available, build it with the following command.
 
 ```sh
-podman build -f Containerfile -t tool-manager:dev .
+podman build -f Containerfile -t localhost/tool-manager:dev .
 ```
 
-The image requires operator-provided configuration, readable TLS mounts, and runtime secrets. Actual `.env`, local credentials, and TLS files are excluded from the build context. Image execution, a deployment profile, and hosted behavior checks remain outstanding. Local CLI tests do not prove container or serverless support.
+The image requires operator-provided configuration, readable TLS mounts, and runtime secrets. Actual `.env`, local credentials, and TLS files are excluded from the build context. A deployment profile and hosted behavior checks remain outstanding. Local image checks do not prove serverless support.
+
+## Verify the built image
+
+A running Podman engine is required. On macOS or Windows, start an existing Podman machine before this check. The verifier does not start a VM, build or pull an image.
+
+After building the image, run the repeatable verification command.
+
+```sh
+npm run verify:container -- --image localhost/tool-manager:dev
+```
+
+The command resolves the local image to its immutable ID and runs discovery, fake providers, and CLI clients with fresh synthetic credentials. Their shared loopback network has no external access or published host ports. TLS verification stays enabled. A temporary setup container prepares named volumes; application containers retain the image's non-root user, and clients receive the public CA without the server private key. The command never reads the project's actual `.env` or `.local` setup.
+
+Checks cover compiled assets, image identity, readiness, permitted catalog entries, both scripted billing answers and exact versions, Bob's denied invoice request, safe diagnostics, bounded service shutdown, and cleanup. A failed check or cleanup returns a nonzero exit code. The verifier removes only its own containers, volumes and temporary files. It preserves the image and leaves engine management to the operator.
+
+This checks the local image with a scripted model. Real-model evaluation, a deployment profile, hosted HTTPS routing and behavior, and serverless compatibility remain open.

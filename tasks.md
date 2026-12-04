@@ -26,7 +26,8 @@ The [runtime requirements](docs/runtime-requirements.md) define scope and curren
 - [x] Load model and provider secrets through the host environment. Verify diagnostics omit secrets and application payloads. Keep actual environment files, generated credentials, and TLS keys ignored, with safe configuration examples.
 - [x] Provide health and readiness checks, sanitized operational logs, and bounded shutdown with no abandoned sessions or listeners.
 - [x] Add a non-root Containerfile and exclude actual environment files, credentials, and TLS material from the build context.
-- [ ] Build and run the image and add a deployment profile for the chosen environment. Verify HTTPS routes and configuration injection, then run the behavior suite against deployed endpoints. Start with one persistent instance.
+- [x] Build and run the local image. Provide a repeatable check of non-root execution, TLS, injected synthetic credentials, billing answers, caller denial, shutdown, and owned-resource cleanup. Verify interruption cleanup.
+- [ ] Add a deployment profile for the chosen environment. Verify HTTPS routes and configuration injection, then run the behavior suite against deployed endpoints. Start with one persistent instance.
 - [ ] If selecting serverless hosting, prove session routing, process lifetime, and HTTP streaming compatibility before declaring support.
 
 See [Run the developer stack](docs/run-developer-stack.md). The local suite passes 69 tests, including model configuration, caller isolation, provider session cleanup, and bounded shutdown. Real model and hosted checks remain open.

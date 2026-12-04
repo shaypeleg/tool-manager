@@ -52,7 +52,9 @@ This workflow does not require a new background process supervisor or a catalog 
 
 ### Hosting and operations
 
-The [Containerfile](../Containerfile) defines a non-root service/client image. Image build and execution remain unverified, and deployment profiles remain planned. The first hosted test uses one persistent instance because current sessions and connection caches live in process memory. OpenShift is a candidate target supplied by the operator. The deployment target remains undecided.
+The [Containerfile](../Containerfile) defines a non-root service/client image. Local arm64 image build and execution have been verified with Podman. `npm run verify:container -- --image LOCAL_IMAGE` checks the actual image's HTTPS services, scripted billing answers, exact versions, caller denial, shutdown, and cleanup with fresh synthetic credentials. The client mount excludes the server private key. This check runs without external network access or a real model key.
+
+Deployment profiles and hosted behavior checks remain planned. The first hosted test uses one persistent instance because current sessions and connection caches live in process memory. OpenShift is a candidate target supplied by the operator. The deployment target remains undecided.
 
 Serverless support requires a demonstrated fit for session routing, process lifetime, and HTTP streaming. It is not assumed from the existing local tests.
 
