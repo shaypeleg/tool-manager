@@ -10,6 +10,19 @@ Build the shortest path through the system first: authenticate the caller, searc
 
 Use the [milestone checklist](tasks.md#first-end-to-end-milestone) to verify both successful tasks and blocked calls. Measure selection accuracy, model turns, tokens, and elapsed time from task submission to the first correct result. Record failures as failures. Use these observations to decide whether the model benefits from an explicit description step and which preparation steps the SDK can perform after selection. Set latency targets only after measuring representative tasks.
 
+## Developer runtime after live evaluation
+
+The [developer runtime requirements](docs/runtime-requirements.md) record the components, current status, and operational requirements for running the prototype. Only the agent needs an LLM. The existing evaluator starts local discovery and fake provider endpoints, so the first live test needs model configuration and credentials rather than external hosting.
+
+The remaining live model checks stay open until the operator supplies model access. While credentials are deferred, build and test the local developer tools with synthetic model replies. Those tests do not complete the live milestone or justify SDK API stabilization and hosted promotion. Deliver the following units in order.
+
+1. Add standalone entrypoints for discovery and the fake providers. Supply explicit endpoint, identity, catalog, and secret configuration.
+2. Add a minimal agent CLI that accepts a prompt and supports interactive use. Document start, stop, restart, health, logs, configuration changes, and reviewed catalog updates.
+3. Package a container and a deployment profile for the selected environment. Start with one persistent instance. Verify health, readiness, HTTPS routing, secret injection, shutdown, and the existing behavior suite against deployed endpoints.
+4. Add an optional browser viewer backed by an authenticated agent HTTP API. Keep caller isolation and credentials in the host. Browser administration is outside this step.
+
+OpenShift is a candidate container environment. Serverless support depends on verifying session routing, process lifetime, and HTTP streaming in the selected platform. Neither target is configured yet. These developer tools do not replace the publication and rollback checks required before a team pilot.
+
 ## Before a team pilot
 
 Turn the demonstrated path into an installable SDK and a discovery service that a clean host can use. Document supported protocol and dependency versions, authentication, framework integration, and known limits. The host owner manages the embedded SDK, caller context, policy, and provider credentials. The catalog administrator deploys the reviewed bundle. Ordinary discovery clients have read access only.

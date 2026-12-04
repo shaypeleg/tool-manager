@@ -15,6 +15,27 @@ The [build plan](planning.md) explains the sequence. A local prototype implement
 
 Local verification uses controlled TLS endpoints and the actual AI SDK with scripted replies. Run `npm test` and `npm run demo` to reproduce it. The live paraphrase evaluation and the resulting exposure-policy decision remain unchecked. See [Run the prototype](docs/run-prototype.md).
 
+## Developer runtime
+
+The [runtime requirements](docs/runtime-requirements.md) define scope and current status. Local developer tools can proceed while model access is pending. Synthetic tests do not complete the live model milestone or hosted promotion checks.
+
+- [x] Provide standalone discovery and fixture entrypoints with documented addresses, ports, reviewed catalog configuration, and caller credentials. Verify both services run without model credentials.
+- [x] Provide an agent CLI with prompt arguments and an interactive loop. Verify both fixture answers, selected exact versions, and safe failures with an explicit scripted model.
+- [ ] Verify the configured real model returns both fixture answers through the standalone CLI.
+- [x] Document start, stop, restart, health, logs, trusted configuration changes, and administrator-reviewed catalog updates. Keep publication unavailable to agents.
+- [x] Load model and provider secrets through the host environment. Verify diagnostics omit secrets and application payloads. Keep actual environment files, generated credentials, and TLS keys ignored, with safe configuration examples.
+- [x] Provide health and readiness checks, sanitized operational logs, and bounded shutdown with no abandoned sessions or listeners.
+- [x] Add a non-root Containerfile and exclude actual environment files, credentials, and TLS material from the build context.
+- [ ] Build and run the image and add a deployment profile for the chosen environment. Verify HTTPS routes and configuration injection, then run the behavior suite against deployed endpoints. Start with one persistent instance.
+- [ ] If selecting serverless hosting, prove session routing, process lifetime, and HTTP streaming compatibility before declaring support.
+
+See [Run the developer stack](docs/run-developer-stack.md). The local suite passes 69 tests, including model configuration, caller isolation, provider session cleanup, and bounded shutdown. Real model and hosted checks remain open.
+
+### Optional browser follow-up
+
+- [ ] Provide an authenticated agent HTTP API for caller-scoped task status and results. Preserve task isolation and keep model and provider credentials in the host.
+- [ ] Provide a thin browser viewer for answers, task status, selected tools and versions, available metrics, and safe errors. Verify that one caller cannot view another caller's tasks or restricted catalog metadata.
+
 ## Before a team pilot
 
 - [ ] Run the milestone suite from a clean host with the packaged SDK. Include user and service credentials, schema rejection, timeouts and response limits, absence of an automatic retry after an ambiguous write, and a denied cross-user handle reuse.

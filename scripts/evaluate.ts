@@ -1,23 +1,16 @@
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import type { LanguageModel } from 'ai';
 import { runAgent } from '../src/agent.ts';
 import { canonical, safeCode } from '../src/domain.ts';
 import { startFixture } from '../test/fixture.ts';
 import { alice, fixtureRuntime } from '../test/host.ts';
+import { loadConfiguredModel } from './model-setup.ts';
 
-const args = process.argv.slice(2);
-if (args.length !== 2 || args[0] !== '--model-module' || !args[1]) {
-  console.error('Usage: npm run eval -- --model-module /absolute/path/to/model.mjs');
+const setup = await loadConfiguredModel(process.argv.slice(2), process.env);
+if (setup.kind === 'setup_required') {
+  console.error(setup.message);
   process.exitCode = 2;
 } else {
   try {
-    const module: { default?: unknown } = await import(pathToFileURL(resolve(args[1])).href);
-    const supplied = module.default;
-    if (typeof supplied !== 'string' && (!supplied || typeof supplied !== 'object' || !('specificationVersion' in supplied))) {
-      throw new Error('model_module_required');
-    }
-    const model = supplied as LanguageModel;
+    const model = setup.model;
     const fixture = await startFixture();
     const runtime = fixtureRuntime(fixture, { canSelect: async (_, candidate) => candidate.id !== 'billing.restricted' });
     const cases = [

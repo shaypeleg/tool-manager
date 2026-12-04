@@ -13,8 +13,10 @@ import type { NetworkLimits } from './network.ts';
 export function createDiscoveryHandler(options: { getCatalog: () => Catalog; principals: ReadonlyMap<string, string> }) {
   const sessions = new Map<string, { principal: string; server: Server; transport: StreamableHTTPServerTransport }>();
   const servers = new Set<Server>();
+  let closed = false;
   return {
-    async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    async handle(req: IncomingMessage, res: ServerResponse, parsedBody?: unknown): Promise<void> {
+      if (closed) { res.writeHead(503).end('unavailable'); req.resume(); return; }
       const authorization = req.headers.authorization;
       const principal = authorization?.startsWith('Bearer ') ? options.principals.get(authorization.slice(7)) : undefined;
       if (!principal) { res.writeHead(401).end('unauthorized'); return; }
@@ -22,7 +24,7 @@ export function createDiscoveryHandler(options: { getCatalog: () => Catalog; pri
       if (sessionId) {
         const session = typeof sessionId === 'string' ? sessions.get(sessionId) : undefined;
         if (!session || session.principal !== principal) { res.writeHead(404).end('not_found'); return; }
-        await session.transport.handleRequest(req, res);
+        await session.transport.handleRequest(req, res, parsedBody);
         return;
       }
       if (req.method !== 'POST') { res.writeHead(400).end('invalid_request'); return; }
@@ -58,10 +60,18 @@ export function createDiscoveryHandler(options: { getCatalog: () => Catalog; pri
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: randomUUID,
         enableJsonResponse: true, onsessioninitialized: id => { sessions.set(id, { principal, server, transport }); } });
       transport.onclose = () => { if (transport.sessionId) sessions.delete(transport.sessionId); servers.delete(server); };
-      await server.connect(transport);
-      await transport.handleRequest(req, res);
+      try {
+        await server.connect(transport);
+        if (closed) { res.writeHead(503).end('unavailable'); return; }
+        await transport.handleRequest(req, res, parsedBody);
+      } finally {
+        if (!transport.sessionId || !sessions.has(transport.sessionId)) {
+          servers.delete(server);
+          await server.close().catch(() => {});
+        }
+      }
     },
-    async close() { await Promise.all([...servers].map(server => server.close())); sessions.clear(); servers.clear(); },
+    async close() { closed = true; await Promise.all([...servers].map(server => server.close())); sessions.clear(); servers.clear(); },
   };
 }
 

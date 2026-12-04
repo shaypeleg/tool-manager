@@ -4,3 +4,12 @@
 /dist/
 /.env
 /.env.*
+*.env
+!/.env.example
+/secrets/
+/secrets.*
+/.local/
+*.key
+*.pem
+*.p12
+*.pfx

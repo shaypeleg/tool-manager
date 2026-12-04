@@ -77,5 +77,18 @@ export async function openMcp(endpoint: string, secret: string, dirty: () => voi
   });
   try { await client.connect(transport, { timeout: limits.timeoutMs }); }
   catch (error) { await client.close().catch(() => {}); throw new ToolError(safeCode(error, 'provider_unavailable')); }
-  return { client, close: () => client.close() };
+  let closing: Promise<void> | undefined;
+  return { client, close: () => {
+    closing ??= (async () => {
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([transport.terminateSession(), new Promise<void>(resolve => {
+          deadline = setTimeout(resolve, Math.min(limits.timeoutMs, 1000));
+        })]);
+      }
+      catch {}
+      finally { if (deadline) clearTimeout(deadline); await client.close(); }
+    })();
+    return closing;
+  } };
 }

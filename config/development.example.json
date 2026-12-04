@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "catalogFile": "../.local/catalog.json",
+  "discoveryUrl": "https://127.0.0.1:8443/discovery",
+  "fixturesUrl": "https://127.0.0.1:8444",
+  "listeners": {
+    "discovery": {
+      "host": "127.0.0.1",
+      "port": 8443,
+      "certificateFile": "../.local/tls/certificate.pem",
+      "privateKeyFile": "../.local/tls/key.pem",
+      "allowedHosts": [
+        "127.0.0.1:8443",
+        "localhost:8443"
+      ],
+      "allowedOrigins": []
+    },
+    "fixtures": {
+      "host": "127.0.0.1",
+      "port": 8444,
+      "certificateFile": "../.local/tls/certificate.pem",
+      "privateKeyFile": "../.local/tls/key.pem",
+      "allowedHosts": [
+        "127.0.0.1:8444",
+        "localhost:8444"
+      ],
+      "allowedOrigins": []
+    }
+  },
+  "callers": [
+    {
+      "name": "alice",
+      "identity": {
+        "id": "alice",
+        "policyContext": "billing-v1",
+        "credentialContext": "service-v1"
+      },
+      "discoveryCredential": {
+        "env": "TOOL_MANAGER_ALICE_TOKEN"
+      },
+      "allowedTools": [
+        {
+          "id": "billing.lookup_invoice",
+          "version": "1.2"
+        },
+        {
+          "id": "billing.dispute_policy",
+          "version": "1.0"
+        }
+      ],
+      "invoiceIds": [
+        "123"
+      ]
+    },
+    {
+      "name": "bob",
+      "identity": {
+        "id": "bob",
+        "policyContext": "billing-v1",
+        "credentialContext": "service-v1"
+      },
+      "discoveryCredential": {
+        "env": "TOOL_MANAGER_BOB_TOKEN"
+      },
+      "allowedTools": [
+        {
+          "id": "billing.lookup_invoice",
+          "version": "1.2"
+        },
+        {
+          "id": "billing.dispute_policy",
+          "version": "1.0"
+        }
+      ],
+      "invoiceIds": []
+    }
+  ],
+  "providerCredential": {
+    "env": "TOOL_MANAGER_PROVIDER_TOKEN"
+  },
+  "limits": {
+    "timeoutMs": 10000,
+    "maxResponseBytes": 1048576,
+    "maxRequestBytes": 65536
+  },
+  "shutdownMs": 5000
+}

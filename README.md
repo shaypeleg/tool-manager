@@ -2,7 +2,7 @@
 
 Tool Server Manager is a tool discovery service and prototype agent SDK. It helps an agent find suitable tools, connect to approved versions, and execute calls through UTCP or MCP.
 
-**Local prototype.** The repository includes authenticated MCP discovery, a task-scoped runtime, and HTTPS billing fixtures. SDK interfaces remain provisional. Live model selection measurements and pilot deployment remain outstanding.
+**Local prototype.** The repository includes authenticated MCP discovery, a task-scoped runtime, standalone HTTPS billing fixtures, and a thin agent CLI with configurable OpenAI-compatible model access. SDK interfaces remain provisional. Live model selection measurements and pilot deployment remain outstanding.
 
 The design documentation captures the discussion on December 4, 2026. [Decisions and open questions](docs/decisions.md) distinguish explicit requirements from working proposals. [Run the prototype](docs/run-prototype.md) for local commands and verification limits.
 
@@ -45,6 +45,8 @@ The discovery interface uses MCP. A discovered tool can use UTCP or MCP independ
 
 - [Build and deployment plan](planning.md) defines release stages, catalog publication, staging, rollback, and pilot promotion.
 - [Build iteration checklist](tasks.md) lists the milestone checks and the additional checks before a team pilot.
+- [Developer runtime requirements](docs/runtime-requirements.md) distinguish implemented local tools from remaining live verification, hosting, and the optional browser viewer.
+- [Run the developer stack](docs/run-developer-stack.md) covers local setup, service processes, inspection, model configuration, and CLI interaction.
 - [Architecture and execution flow](docs/architecture.md) explain discovery, direct execution, and refresh.
 - [Decisions and open questions](docs/decisions.md) record requirements, proposals, deferred scope, and unresolved choices.
 - [Proposed SDK usage](docs/sdk-usage.md) explains application integration and the proposed agent-facing operations.
