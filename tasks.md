@@ -28,10 +28,11 @@ The [runtime requirements](docs/runtime-requirements.md) define scope and curren
 - [x] Provide health and readiness checks, sanitized operational logs, and bounded shutdown with no abandoned sessions or listeners.
 - [x] Add a non-root Containerfile and exclude actual environment files, credentials, and TLS material from the build context.
 - [x] Build and run the local image. Provide a repeatable check of non-root execution, TLS, injected synthetic credentials, billing answers, caller denial, shutdown, and owned-resource cleanup. Verify interruption cleanup.
+- [x] Start MCP discovery and billing fixtures alongside local browser chat in Podman Compose. Check TLS readiness and authenticate the test client against the running MCP service.
 - [ ] Add a deployment profile for the chosen environment. Verify HTTPS routes and configuration injection, then run the behavior suite against deployed endpoints. Start with one persistent instance.
 - [ ] If selecting serverless hosting, prove session routing, process lifetime, and HTTP streaming compatibility before declaring support.
 
-See [Run the developer stack](docs/run-developer-stack.md). The local suite passes 90 tests, including model configuration, Orchestrate token renewal, caller isolation, provider session cleanup, local startup, bounded shutdown, and the browser chat API. Live Orchestrate checks passed both browser billing questions. The full live model evaluation and hosted MCP checks remain open.
+See [Run the developer stack](docs/run-developer-stack.md). The local suite covers model configuration, Orchestrate token renewal, caller isolation, provider session cleanup, local startup, bounded shutdown, the browser chat API, and the WxO stdio billing toolkit. The hosted draft passed MCP discovery and execution for invoice lookup and dispute policy. The full live model evaluation and hosted caller authorization remain open.
 
 ### Browser chat and flow viewer
 

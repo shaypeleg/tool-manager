@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { createWatsonxTransport } from '../examples/watsonx-orchestrate-provider.mjs';
 
 export function createAgentClient(env, dependencies) {
-  const agentId = env.TOOL_MANAGER_WATSONX_AGENT_ID?.trim();
+  const hostedMcpId = env.TOOL_MANAGER_MCP_MODE === 'local' ? undefined : env.TOOL_MANAGER_WATSONX_MCP_AGENT_ID?.trim();
+  const agentId = hostedMcpId || env.TOOL_MANAGER_WATSONX_AGENT_ID?.trim();
   if (!agentId) return undefined;
   if (!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(agentId)) {
-    throw new Error('TOOL_MANAGER_WATSONX_AGENT_ID must be a WxO agent UUID.');
+    throw new Error('The selected WxO agent ID must be a UUID.');
   }
   const transport = createWatsonxTransport({
     instanceURL: env.TOOL_MANAGER_WATSONX_URL,

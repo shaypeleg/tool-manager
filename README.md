@@ -8,7 +8,7 @@ The design documentation captures the discussion on December 4, 2026. [Decisions
 
 ## Run locally
 
-For browser chat with Podman, run `npm run start:podman` and open `http://127.0.0.1:8080`. The local web app can use a native WxO agent or a labeled preview. See the [browser chat setup](docs/run-developer-stack.md#run-the-browser-chat) for Podman and Docker commands.
+Run `npm run start:podman` for the browser chat at `http://127.0.0.1:8080` in the default remote mode. Add `-- --mcp local` to also run MCP discovery and the billing fixtures on your Mac. See the [developer stack guide](docs/run-developer-stack.md#run-the-mcp-server-in-podman) for inspection and test calls.
 
 To refresh the hosted demo agent and rebuild local chat in one command, run `bash deploy/wxo/start.sh`. See [WxO deployment setup](docs/run-developer-stack.md#refresh-the-hosted-wxo-agent-and-local-chat).
 

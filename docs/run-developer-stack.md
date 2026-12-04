@@ -10,15 +10,17 @@ With Docker Desktop running, build and start the local web container.
 docker compose up --build
 ```
 
-With Podman, use the launcher to start the existing default machine on macOS, then build and recreate the web container in the background. Recreating the container clears its in-memory chat sessions.
+With Podman, use the launcher to start the existing default machine on macOS, then build and recreate the web container in the background. Recreating the web container clears its in-memory chat sessions.
 
 ```sh
 npm run start:podman
 ```
 
+The default `remote` mode uses `TOOL_MANAGER_WATSONX_MCP_AGENT_ID` when configured, with the basic WxO agent as the fallback. It stops the Compose project's local MCP container if one was running. Choose `npm run start:podman -- --mcp local` to run local discovery and billing services alongside the browser chat. In local mode the browser uses `TOOL_MANAGER_WATSONX_AGENT_ID` and the CLI exercises the local MCP path.
+
 Podman Compose uses an installed Compose provider. Podman Desktop can set one up under **Settings → Resources → Compose**. If you have yet to create the macOS VM, run `podman machine init` once. The launcher uses the project's rootful connection on macOS by default. Set `CONTAINER_CONNECTION` to select a different connection.
 
-Open `http://127.0.0.1:8080`. Set `TOOL_MANAGER_WEB_PORT` when starting to use a different local port. The chat and API share one container. To stop them on macOS with the default launcher settings, run `CONTAINER_CONNECTION=podman-machine-default-root podman compose down`. For a quick run without containers, use `npm ci` and `npm run web`.
+Open `http://127.0.0.1:8080`. Set `TOOL_MANAGER_WEB_PORT` when starting to use a different local web port. The chat and API share one container. To stop the stack on macOS with the default launcher settings, run `CONTAINER_CONNECTION=podman-machine-default-root podman compose down`. For a quick web-only run without containers, use `npm ci` and `npm run web`.
 
 The web backend serves the page, keeps short conversations in memory, and exchanges the local Service ID key for a WxO token. The browser sends messages to the local backend. The backend calls the configured native agent on WxO, where the agent loop, model, and imported Python fixture tools run. Leave `TOOL_MANAGER_WATSONX_AGENT_ID` blank for the labeled local preview.
 
@@ -26,7 +28,33 @@ Each browser conversation keeps a separate native WxO thread. The backend sends 
 
 The demo assets are in [`deploy/wxo`](../deploy/wxo). The configured tenant's draft agent, `tool_manager_billing_demo`, answered both billing questions through the web API. To install the demo in another tenant, use a WxO account allowed to import tools and agents and run `bash deploy/wxo/import.sh ADK_ENVIRONMENT`. Put the agent UUID in `TOOL_MANAGER_WATSONX_AGENT_ID` in `.env`, then recreate the container. The instance URL and Service ID key come from `TOOL_MANAGER_WATSONX_URL` and `TOOL_MANAGER_WATSONX_API_KEY` at runtime.
 
-The flow pane is a placeholder. The native demo calls the synthetic billing tools inside WxO. The separate local MCP discovery server and network fixtures can still be exercised with `npm start -- --scripted`. Connecting hosted WxO to that MCP server is a later step that needs a reachable HTTPS route and an integration that preserves tool authorization.
+The flow pane is a placeholder. The native demo calls the synthetic billing tools inside WxO. Local MCP discovery and tool execution can be tested separately through the developer CLI.
+
+### Run the MCP server in Podman
+
+Local mode starts an `mcp` container alongside the web app. It exposes MCP Streamable HTTP discovery at `https://127.0.0.1:8443/discovery` and HTTPS billing fixtures on port `8444`, including the MCP provider at `/policy`. Both ports bind to the host's loopback interface. On its first start, the container creates development TLS files, random caller and provider credentials, and a copy of the reviewed catalog in the `mcp-state` volume. Restarts reuse that state. The service runs as a non-root user and needs no WxO or model credentials.
+
+On macOS with the launcher's default connection, export `CONTAINER_CONNECTION=podman-machine-default-root` before using `podman compose` directly. To start just MCP or check its state, run:
+
+```sh
+podman compose --profile local-mcp up --build --detach mcp
+podman compose --profile local-mcp ps
+podman compose --profile local-mcp logs mcp
+```
+
+Inspect the authenticated catalog and run a scripted billing request from inside that container:
+
+```sh
+podman compose --profile local-mcp exec -T mcp env NODE_EXTRA_CA_CERTS=.local/tls/certificate.pem \
+  node --env-file=.local/services.env /app/dist/scripts/development.js inspect --caller alice
+
+podman compose --profile local-mcp exec -T mcp env NODE_EXTRA_CA_CERTS=.local/tls/certificate.pem \
+  node --env-file=.local/services.env /app/dist/scripts/development.js agent \
+  --caller alice --model-module /app/examples/scripted-model.mjs \
+  --prompt 'How long can customers dispute an invoice?'
+```
+
+Use `podman compose --profile local-mcp stop mcp` to release those ports while keeping the volume. Use the same profile with `podman compose down` to stop both containers. The standalone `npm start -- --scripted` stack uses the same default ports, so stop one stack before starting the other. The volume's reviewed catalog and development credentials persist when the image is rebuilt.
 
 ### Refresh the hosted WxO agent and local chat
 
@@ -36,9 +64,23 @@ Set `TOOL_MANAGER_WATSONX_ADK_ENVIRONMENT` in the ignored `.env` file to your AD
 bash deploy/wxo/start.sh
 ```
 
-The local `./start-wxo.sh` shortcut runs the same command and is Git-ignored. Either launcher accepts an optional ADK profile name. The launcher activates that profile and verifies that it contains the agent UUID already configured for local chat. It imports the Python billing tools first, updates the agent from its YAML, and publishes the updated draft to **Live** on WxO. After WxO confirms the deployment, it starts Podman if needed and rebuilds the local web container at `http://127.0.0.1:8080`.
+The local `./start-wxo.sh` shortcut runs the same command and is Git-ignored. Either launcher accepts an optional ADK profile name and `--mcp local|remote`. If `TOOL_MANAGER_WATSONX_MCP_AGENT_ID` is set, remote mode refreshes the hosted toolkit and its draft agent, then starts the browser app. Otherwise, the launcher refreshes the basic agent and publishes that agent to **Live**, as before. Local mode refreshes the basic agent and includes the local MCP container.
 
 The ADK login uses `TOOL_MANAGER_WATSONX_API_KEY` from `.env`. The credential needs permission to import tools and publish agents. The browser backend uses the same key and the configured agent UUID. Use `npm run start:podman` when only the local web app needs a refresh.
+
+### Run MCP billing hosted by WxO
+
+WxO supports starting a packaged MCP server over stdio. IBM calls this a local MCP toolkit because it runs next to the WxO MCP client. For a separately hosted HTTP service, WxO can instead register a reachable Streamable HTTP URL. [IBM guide to adding MCP tools](https://www.ibm.com/docs/en/watsonx/watson-orchestrate/base?topic=server-adding-mcp-tools-single-agent).
+
+The versioned `tool_manager_billing_mcp_*` toolkit exposes `search_tools`, `describe_tool`, and `run_tool`. It reuses the reviewed catalog and TypeScript billing fixtures. The agent passes an approved tool ID and exact version to `run_tool`, which validates the input and output schemas. The seven tools execute inside the WxO process against synthetic data. The toolkit uses a fixed demo identity and has no provider URLs or credentials in its tool results. A production rollout still needs a mapping from authenticated WxO users to the project's caller policy.
+
+Create or refresh the toolkit and its draft agent, `tool_manager_billing_mcp_demo`, using your configured ADK profile:
+
+```sh
+bash deploy/wxo/import-mcp.sh
+```
+
+WxO rejects uploading a second package under the same toolkit's tool names. The launcher creates a toolkit per package revision and attaches it to the same draft agent. An unchanged package reuses its registered toolkit. For a new tenant, put the imported draft agent's UUID in `TOOL_MANAGER_WATSONX_MCP_AGENT_ID` in `.env`. Run `npm run start:podman` to connect the browser or `./start-wxo.sh` to refresh the toolkit and start the browser together. The configured WxO tenant has been verified with actual MCP discovery and execution for invoice lookup and dispute policy.
 
 ## Start from one terminal
 

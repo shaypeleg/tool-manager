@@ -16,6 +16,8 @@ The authenticated server handler exists in [`createDiscoveryHandler`](../src/dis
 
 `npm run service -- discovery` is the standalone entrypoint. Configuration specifies the listening address, port, reviewed catalog, caller credential references, and TLS files. Startup validates required configuration. Discovery runs without an LLM key.
 
+The [local MCP mode in Compose](run-developer-stack.md#run-the-mcp-server-in-podman) starts discovery and the billing fixtures in a non-root container with loopback HTTPS ports. A private volume holds its reviewed catalog, development certificate, and generated credentials. The [hosted WxO toolkit](run-developer-stack.md#run-mcp-billing-hosted-by-wxo) runs catalog discovery and synthetic billing execution over stdio.
+
 ### One model for the agent
 
 The agent calls the LLM. Discovery uses deterministic search, and the fake providers return synthetic data. Neither requires another LLM.

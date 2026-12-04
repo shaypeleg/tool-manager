@@ -6,9 +6,50 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { z } from 'zod';
 import { parseCatalog, visibleTool } from './catalog.ts';
 import { fail, publicCandidate, safeCode, ToolError } from './domain.ts';
-import type { ApprovedTool, Candidate, Catalog, FailureCode } from './domain.ts';
+import type { ApprovedTool, Candidate, Catalog, FailureCode, JsonObject } from './domain.ts';
 import { openMcp } from './network.ts';
 import type { NetworkLimits } from './network.ts';
+
+export function createDiscoveryServer(options: { getCatalog: () => Catalog; principal: string; allowPrepare?: boolean;
+  execute?: (tool: ApprovedTool, args: Record<string, unknown>) => JsonObject }) {
+  const { getCatalog, principal, allowPrepare = true, execute } = options;
+  const server = new Server({ name: 'reviewed-tool-discovery', version: '0.1.0' }, { capabilities: { tools: {} } });
+  const exactVersionSchema = { type: 'object' as const, properties: { id: { type: 'string' }, version: { type: 'string' } }, required: ['id', 'version'], additionalProperties: false };
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [
+    { name: 'search_tools', description: 'Find approved tools visible to this caller.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false } },
+    { name: 'describe_tool', description: 'Inspect an exact approved tool version.', inputSchema: exactVersionSchema },
+    ...(allowPrepare ? [{ name: 'prepare_tool', description: 'Inspect an exact approved tool version.', inputSchema: exactVersionSchema }] : []),
+    ...(execute ? [{ name: 'run_tool', description: 'Execute an approved synthetic billing tool by exact ID and version. Supply its input fields in arguments.',
+      inputSchema: { ...exactVersionSchema, properties: { ...exactVersionSchema.properties, arguments: { type: 'object' } }, required: ['id', 'version', 'arguments'] } }] : []),
+  ] }));
+  server.setRequestHandler(CallToolRequestSchema, async request => {
+    try {
+      const catalog = parseCatalog(getCatalog());
+      let value: unknown;
+      if (request.params.name === 'search_tools') {
+        const { query } = z.strictObject({ query: z.string().max(2000) }).parse(request.params.arguments);
+        const terms = query.toLowerCase().split(/\W+/).filter(Boolean);
+        value = catalog.tools.filter(tool => tool.status === 'approved' && tool.visibility.includes(principal))
+          .map(tool => ({ tool, rank: terms.filter(term => `${tool.id} ${tool.definition.description}`.toLowerCase().includes(term)).length }))
+          .sort((a, b) => b.rank - a.rank || a.tool.id.localeCompare(b.tool.id)).map(({ tool }) => publicCandidate(tool));
+      } else if (request.params.name === 'run_tool' && execute) {
+        const { id, version, arguments: args } = z.strictObject({ id: z.string(), version: z.string(), arguments: z.record(z.string(), z.unknown()) }).parse(request.params.arguments);
+        value = execute(visibleTool(catalog, principal, id, version), args);
+      } else {
+        const { id, version } = z.strictObject({ id: z.string(), version: z.string() }).parse(request.params.arguments);
+        const tool = visibleTool(catalog, principal, id, version);
+        if (request.params.name === 'describe_tool') value = publicCandidate(tool);
+        else if (request.params.name === 'prepare_tool' && allowPrepare) value = { principal, revision: catalog.revision, tool };
+        else fail('not_found');
+      }
+      return { structuredContent: { ok: true, principal, value }, content: [{ type: 'text', text: JSON.stringify({ ok: true, principal, value }) }] };
+    } catch (error) {
+      const code = safeCode(error, 'invalid_arguments');
+      return { isError: true, structuredContent: { ok: false, code }, content: [{ type: 'text', text: code }] };
+    }
+  });
+  return server;
+}
 
 export function createDiscoveryHandler(options: { getCatalog: () => Catalog; principals: ReadonlyMap<string, string> }) {
   const sessions = new Map<string, { principal: string; server: Server; transport: StreamableHTTPServerTransport }>();
@@ -28,35 +69,8 @@ export function createDiscoveryHandler(options: { getCatalog: () => Catalog; pri
         return;
       }
       if (req.method !== 'POST') { res.writeHead(400).end('invalid_request'); return; }
-      const server = new Server({ name: 'reviewed-tool-discovery', version: '0.1.0' }, { capabilities: { tools: {} } });
+      const server = createDiscoveryServer({ getCatalog: options.getCatalog, principal });
       servers.add(server);
-      server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [
-        { name: 'search_tools', description: 'Find approved tools visible to this caller.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false } },
-        ...['describe_tool', 'prepare_tool'].map(name => ({ name, description: 'Inspect an exact approved tool version.', inputSchema: { type: 'object' as const, properties: { id: { type: 'string' }, version: { type: 'string' } }, required: ['id', 'version'], additionalProperties: false } })),
-      ] }));
-      server.setRequestHandler(CallToolRequestSchema, async request => {
-        try {
-          const catalog = parseCatalog(options.getCatalog());
-          let value: unknown;
-          if (request.params.name === 'search_tools') {
-            const { query } = z.strictObject({ query: z.string().max(2000) }).parse(request.params.arguments);
-            const terms = query.toLowerCase().split(/\W+/).filter(Boolean);
-            value = catalog.tools.filter(tool => tool.status === 'approved' && tool.visibility.includes(principal))
-              .map(tool => ({ tool, rank: terms.filter(term => `${tool.id} ${tool.definition.description}`.toLowerCase().includes(term)).length }))
-              .sort((a, b) => b.rank - a.rank || a.tool.id.localeCompare(b.tool.id)).map(({ tool }) => publicCandidate(tool));
-          } else {
-            const { id, version } = z.strictObject({ id: z.string(), version: z.string() }).parse(request.params.arguments);
-            const tool = visibleTool(catalog, principal, id, version);
-            if (request.params.name === 'describe_tool') value = publicCandidate(tool);
-            else if (request.params.name === 'prepare_tool') value = { principal, revision: catalog.revision, tool };
-            else fail('not_found');
-          }
-          return { structuredContent: { ok: true, principal, value }, content: [{ type: 'text', text: JSON.stringify({ ok: true, principal, value }) }] };
-        } catch (error) {
-          const code = safeCode(error, 'invalid_arguments');
-          return { isError: true, structuredContent: { ok: false, code }, content: [{ type: 'text', text: code }] };
-        }
-      });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: randomUUID,
         enableJsonResponse: true, onsessioninitialized: id => { sessions.set(id, { principal, server, transport }); } });
       transport.onclose = () => { if (transport.sessionId) sessions.delete(transport.sessionId); servers.delete(server); };

@@ -32,7 +32,7 @@ if [[ ${2:-} == --deploy ]]; then
   agent_id=$(node --env-file-if-exists=.env --input-type=module -e '
     import { createAgentClient } from "./web/watsonx.mjs";
     try {
-      if (!createAgentClient(process.env)) throw new Error();
+      if (!createAgentClient({ ...process.env, TOOL_MANAGER_MCP_MODE: "local" })) throw new Error();
       console.log(process.env.TOOL_MANAGER_WATSONX_AGENT_ID.trim().toLowerCase());
     } catch {
       console.error("Set the WxO instance URL, Service ID key, and agent UUID in .env before deploying.");

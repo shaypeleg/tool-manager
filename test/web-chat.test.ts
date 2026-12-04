@@ -110,6 +110,23 @@ test('web chat calls the native agent and resumes its thread without returning c
   } finally { await app.close(); }
 });
 
+test('web chat selects the hosted MCP agent in remote mode and keeps the native agent in local mode', async () => {
+  const mcpAgentId = '11111111-2222-4333-8444-555555555555';
+  for (const [mode, expected] of [['remote', mcpAgentId], ['local', agentId]] as const) {
+    const upstreamUrls: string[] = [];
+    const app = await start({ ...liveEnv, TOOL_MANAGER_MCP_MODE: mode, TOOL_MANAGER_WATSONX_MCP_AGENT_ID: mcpAgentId }, async input => {
+      upstreamUrls.push(String(input));
+      return String(input) === authUrl
+        ? Response.json({ token, expires_in: 7200 })
+        : Response.json({ choices: [{ message: { content: 'Fixture answer' } }] });
+    });
+    try {
+      assert.equal((await app.chat({ message: 'Invoice 123' })).status, 200);
+      assert.deepEqual(upstreamUrls, [authUrl, `${base}/v1/orchestrate/${expected}/chat/completions`]);
+    } finally { await app.close(); }
+  }
+});
+
 test('web preview supports the expanded billing questions and rejects unknown sample IDs', async () => {
   const app = await start({});
   try {

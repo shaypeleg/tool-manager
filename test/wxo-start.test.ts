@@ -21,6 +21,7 @@ async function runLauncher(overrides: NodeJS.ProcessEnv = {}, args: string[] = [
       await copyFile(join(repo, path), join(directory, path));
     }
     await symlink(join(repo, 'web'), join(directory, 'web'), 'dir');
+    await writeFile(join(directory, 'deploy/wxo/import-mcp.sh'), '#!/bin/sh\necho "import-mcp $*" >> "$TEST_LOG"\n');
     await writeFile(join(directory, '.env'), [
       'TOOL_MANAGER_WATSONX_URL=https://wxo.example.test/instances/demo',
       `TOOL_MANAGER_WATSONX_API_KEY=${serviceKey}`,
@@ -32,7 +33,7 @@ async function runLauncher(overrides: NodeJS.ProcessEnv = {}, args: string[] = [
 printf '%s\n' "podman $*" >> "$TEST_LOG"
 case "$1 $2" in
   'machine inspect') echo stopped ;;
-  'machine start'|'compose up') exit 0 ;;
+  'machine start'|'compose up'|'compose --profile') exit 0 ;;
   *) exit 2 ;;
 esac
 `, { mode: 0o700 });
@@ -77,8 +78,23 @@ test('WxO launcher verifies the existing agent, deploys updates, and starts Podm
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(calls, [activation, list, tools, importAgent, deploy,
     'podman machine inspect --format {{.State}}', 'podman machine start',
-    'podman compose up --build --force-recreate --detach']);
+    'podman compose --profile local-mcp stop mcp', 'podman compose up --build --force-recreate --detach web']);
   assert.match(result.stdout, /http:\/\/127\.0\.0\.1:8080\//);
+});
+
+test('WxO launcher passes the explicit local MCP mode to Podman', async () => {
+  const { result, calls } = await runLauncher({}, ['--mcp', 'local']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(calls, [activation, list, tools, importAgent, deploy,
+    'podman machine inspect --format {{.State}}', 'podman machine start',
+    'podman compose --profile local-mcp up --build --force-recreate --detach web mcp']);
+});
+
+test('WxO launcher refreshes the configured hosted MCP draft in default remote mode', async () => {
+  const { result, calls } = await runLauncher({ TOOL_MANAGER_WATSONX_MCP_AGENT_ID: agentId });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(calls, ['import-mcp demo-env', 'podman machine inspect --format {{.State}}', 'podman machine start',
+    'podman compose --profile local-mcp stop mcp', 'podman compose up --build --force-recreate --detach web']);
 });
 
 test('WxO launcher stops before writes for an activation failure or mismatched agent', async () => {

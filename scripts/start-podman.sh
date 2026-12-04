@@ -3,6 +3,24 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
+usage='Usage: npm run start:podman -- [--mcp local|remote] (default remote)'
+if [ "${1:-}" = --help ] && [ "$#" -eq 1 ]; then
+  echo "$usage"
+  exit 0
+fi
+mode=remote
+if [ "$#" -eq 2 ] && [ "$1" = --mcp ]; then
+  mode=$2
+elif [ "$#" -ne 0 ]; then
+  echo "$usage" >&2
+  exit 2
+fi
+case "$mode" in
+  local|remote) ;;
+  *) echo "$usage" >&2; exit 2 ;;
+esac
+export TOOL_MANAGER_MCP_MODE="$mode"
+
 if ! command -v podman >/dev/null 2>&1; then
   echo 'Install Podman and a Compose provider before running this command.' >&2
   exit 1
@@ -24,5 +42,15 @@ if [ "$(uname -s)" = Darwin ]; then
   fi
 fi
 
-podman compose up --build --force-recreate --detach
+if [ "$mode" = local ]; then
+  podman compose --profile local-mcp up --build --force-recreate --detach web mcp
+  echo 'Local MCP discovery: https://127.0.0.1:8443/discovery (HTTPS billing fixtures on port 8444).'
+else
+  if ! output=$(podman compose --profile local-mcp stop mcp 2>&1); then
+    printf '%s\n' "$output" >&2
+    exit 1
+  fi
+  podman compose up --build --force-recreate --detach web
+  echo 'Remote mode: the browser uses the configured WxO agent and its tools.'
+fi
 echo "Open http://127.0.0.1:${TOOL_MANAGER_WEB_PORT:-8080}/ for Tool Manager chat."

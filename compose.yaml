@@ -3,6 +3,7 @@ services:
     build:
       context: .
       dockerfile: Containerfile
+      target: runtime
     entrypoint: [node, web/server.mjs]
     command: []
     environment:
@@ -11,6 +12,8 @@ services:
       TOOL_MANAGER_WATSONX_URL: ${TOOL_MANAGER_WATSONX_URL:-}
       TOOL_MANAGER_WATSONX_API_KEY: ${TOOL_MANAGER_WATSONX_API_KEY:-}
       TOOL_MANAGER_WATSONX_AGENT_ID: ${TOOL_MANAGER_WATSONX_AGENT_ID:-}
+      TOOL_MANAGER_WATSONX_MCP_AGENT_ID: ${TOOL_MANAGER_WATSONX_MCP_AGENT_ID:-}
+      TOOL_MANAGER_MCP_MODE: ${TOOL_MANAGER_MCP_MODE:-remote}
     ports:
       - '127.0.0.1:${TOOL_MANAGER_WEB_PORT:-8080}:8080'
     init: true
@@ -19,3 +22,30 @@ services:
       interval: 15s
       timeout: 3s
       retries: 3
+  mcp:
+    profiles: [local-mcp]
+    build:
+      context: .
+      dockerfile: Containerfile
+      target: mcp
+    ports:
+      - '127.0.0.1:8443:8443'
+      - '127.0.0.1:8444:8444'
+    volumes:
+      - mcp-state:/var/lib/tool-manager
+    init: true
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          NODE_EXTRA_CA_CERTS=.local/tls/certificate.pem node -e
+          "Promise.all([8443, 8444].map(async port => {
+            const response = await fetch('https://127.0.0.1:' + port + '/readyz', { signal: AbortSignal.timeout(1000) });
+            if (!response.ok || (await response.json()).status !== 'ready') process.exitCode = 1;
+          })).catch(() => { process.exitCode = 1 })"
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  mcp-state:
