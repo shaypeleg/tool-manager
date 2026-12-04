@@ -6,6 +6,21 @@ Tool Server Manager is a tool discovery service and prototype agent SDK. It help
 
 The design documentation captures the discussion on December 4, 2026. [Decisions and open questions](docs/decisions.md) distinguish explicit requirements from working proposals. [Run the prototype](docs/run-prototype.md) for local commands and verification limits.
 
+## Run locally
+
+For browser chat with Podman, run `npm run start:podman` and open `http://127.0.0.1:8080`. The local web app can use a native WxO agent or a labeled preview. See the [browser chat setup](docs/run-developer-stack.md#run-the-browser-chat) for Podman and Docker commands.
+
+To refresh the hosted demo agent and rebuild local chat in one command, run `bash deploy/wxo/start.sh`. See [WxO deployment setup](docs/run-developer-stack.md#refresh-the-hosted-wxo-agent-and-local-chat).
+
+With Node.js 24.12 or later and OpenSSL installed, run the following commands from the repository root.
+
+```sh
+npm ci
+npm start -- --scripted
+```
+
+The start command prepares missing local configuration, starts discovery and the fake providers, and opens an interactive client. Scripted mode needs no model key. Ctrl+C or EOF stops the client and its services. Use `npm start` after configuring a real model in `.env`. See the [developer run guide](docs/run-developer-stack.md) for prompt mode, caller selection, and separate service commands.
+
 ## First release
 
 The first release serves one team through a shared approved catalog. Tool calls execute directly from the SDK to remote UTCP APIs and remote MCP servers. Local commands and provider processes are outside the first release. A central execution gateway is outside the first-release scope.
@@ -16,7 +31,7 @@ Selected tools are exposed per task, while connections can remain cached. Cached
 
 An unexpected definition change blocks the changed tool pending human review. Other unchanged, approved tools can continue when permitted and fresh.
 
-The billing examples exercise the design. The SDK is intended for other workflows too.
+The billing examples exercise the design. They support invoice lookup and details, customer invoice listings, payment history, account balances, dispute policy and payment terms. See [billing tools and sample questions](docs/run-developer-stack.md#additional-billing-tools) for usage and existing-configuration updates. The SDK is intended for other workflows too.
 
 ## First milestone
 

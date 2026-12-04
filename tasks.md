@@ -21,6 +21,7 @@ The [runtime requirements](docs/runtime-requirements.md) define scope and curren
 
 - [x] Provide standalone discovery and fixture entrypoints with documented addresses, ports, reviewed catalog configuration, and caller credentials. Verify both services run without model credentials.
 - [x] Provide an agent CLI with prompt arguments and an interactive loop. Verify both fixture answers, selected exact versions, and safe failures with an explicit scripted model.
+- [x] Provide one foreground start command for local setup, HTTPS service readiness, and the interactive or one-shot client. Verify EOF, interrupts, failures, occupied ports, custom CA trust, and paths containing spaces.
 - [ ] Verify the configured real model returns both fixture answers through the standalone CLI.
 - [x] Document start, stop, restart, health, logs, trusted configuration changes, and administrator-reviewed catalog updates. Keep publication unavailable to agents.
 - [x] Load model and provider secrets through the host environment. Verify diagnostics omit secrets and application payloads. Keep actual environment files, generated credentials, and TLS keys ignored, with safe configuration examples.
@@ -30,9 +31,11 @@ The [runtime requirements](docs/runtime-requirements.md) define scope and curren
 - [ ] Add a deployment profile for the chosen environment. Verify HTTPS routes and configuration injection, then run the behavior suite against deployed endpoints. Start with one persistent instance.
 - [ ] If selecting serverless hosting, prove session routing, process lifetime, and HTTP streaming compatibility before declaring support.
 
-See [Run the developer stack](docs/run-developer-stack.md). The local suite passes 69 tests, including model configuration, caller isolation, provider session cleanup, and bounded shutdown. Real model and hosted checks remain open.
+See [Run the developer stack](docs/run-developer-stack.md). The local suite passes 90 tests, including model configuration, Orchestrate token renewal, caller isolation, provider session cleanup, local startup, bounded shutdown, and the browser chat API. Live Orchestrate checks passed both browser billing questions. The full live model evaluation and hosted MCP checks remain open.
 
-### Optional browser follow-up
+### Browser chat and flow viewer
+
+- [x] Provide local browser chat with a WxO native agent, synthetic Python billing tools, and a placeholder beside the chat for flow visualization.
 
 - [ ] Provide an authenticated agent HTTP API for caller-scoped task status and results. Preserve task isolation and keep model and provider credentials in the host.
 - [ ] Provide a thin browser viewer for answers, task status, selected tools and versions, available metrics, and safe errors. Verify that one caller cannot view another caller's tasks or restricted catalog metadata.

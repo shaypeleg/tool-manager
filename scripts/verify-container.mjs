@@ -175,7 +175,7 @@ async function verify(image) {
   const cli = (role, args, environment, codes) => imageCommand(role, [...args, '--config', '/run/verify/development.json'], { environment, volume: clientVolume, network, codes });
   const inspectedTools = JSON.parse((await cli('inspect', ['inspect', '--caller', 'bob', '--json'], environments.inspect)).stdout);
   assert.deepEqual(inspectedTools.health, { discovery: 'ready', fixtures: 'ready' });
-  const expected = [{ id: 'billing.dispute_policy', version: '1.0' }, { id: 'billing.lookup_invoice', version: '1.2' }];
+  const expected = [{"id":"billing.account_balance","version":"1.0"},{"id":"billing.dispute_policy","version":"1.0"},{"id":"billing.invoice_details","version":"1.0"},{"id":"billing.list_invoices","version":"1.0"},{"id":"billing.lookup_invoice","version":"1.2"},{"id":"billing.payment_history","version":"1.0"},{"id":"billing.payment_terms","version":"1.0"}];
   assert.deepEqual(inspectedTools.tools.map(({ id, version }) => ({ id, version })).sort((a, b) => a.id.localeCompare(b.id)), expected);
   assert.ok(!JSON.stringify(inspectedTools).includes('billing.restricted'));
   run.checks.push('caller_catalog_inspection');

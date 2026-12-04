@@ -31,7 +31,7 @@ test('real TLS discovery and both protocols return literal fixture results', asy
   try {
     await runtime.task(alice, 'both-protocols', async task => {
       const candidates = await task.search('invoice billing amount dispute deadline');
-      assert.deepEqual(new Set(candidates.map(candidate => candidate.id)), new Set(['billing.lookup_invoice', 'billing.dispute_policy', 'billing.restricted']));
+      assert.deepEqual(new Set(candidates.map(candidate => candidate.id)), new Set(["billing.lookup_invoice","billing.dispute_policy","billing.restricted","billing.invoice_details","billing.list_invoices","billing.payment_history","billing.account_balance","billing.payment_terms"]));
       const invoice = await task.select('billing.lookup_invoice', '1.2');
       assert.equal(invoice.version, '1.2');
       assert.deepEqual(await invoice.call({ invoice_id: '123' }), { invoice_id: '123', amount_due: 125.5, currency: 'USD' });
@@ -49,7 +49,7 @@ test('real TLS discovery and both protocols return literal fixture results', asy
 test('discovery filters search, known-ID describe and preparation with one visibility rule', async () => withFixture(async fixture => {
   const discovery = await connectDiscovery(`${fixture.origin}/discovery`, fixture.tokens.bob, 'bob');
   try {
-    assert.deepEqual(new Set((await discovery.search('billing')).map(candidate => candidate.id)), new Set(['billing.lookup_invoice', 'billing.dispute_policy']));
+    assert.deepEqual(new Set((await discovery.search('billing')).map(candidate => candidate.id)), new Set(["billing.lookup_invoice","billing.dispute_policy","billing.invoice_details","billing.list_invoices","billing.payment_history","billing.account_balance","billing.payment_terms"]));
     await assert.rejects(discovery.describe('billing.restricted', '1.0'), errorCode('not_found'));
     await assert.rejects(discovery.prepare('billing.restricted', '1.0'), errorCode('not_found'));
     assert.equal((await discovery.describe('billing.lookup_invoice', '1.2')).id, 'billing.lookup_invoice');
@@ -425,7 +425,7 @@ test('catalog boundary rejects malformed schemas, unsupported templates and auth
   if (invoice.target.protocol !== 'utcp') return assert.fail('expected UTCP');
   invoice.target.callTemplate.url = 'https://{invoice_id}.example.com/data';
   assert.throws(() => parseCatalog(changed), errorCode('invalid_catalog'));
-  assert.equal(parseCatalog(fixture.catalog).tools.length, 3);
+  assert.equal(parseCatalog(fixture.catalog).tools.length, 8);
 }));
 
 test('another task cannot substitute its rotated credential during awaited authorization', async () => withFixture(async fixture => {

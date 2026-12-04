@@ -18,7 +18,8 @@ COPY --from=build /app/dist/src ./dist/src
 COPY --from=build /app/dist/scripts/development.js /app/dist/scripts/model-setup.js ./dist/scripts/
 COPY --from=build /app/dist/catalog ./dist/catalog
 COPY examples ./examples
+COPY web ./web
 USER node
-EXPOSE 8443 8444
+EXPOSE 8080 8443 8444
 ENTRYPOINT ["node", "dist/scripts/development.js"]
 CMD ["--help"]

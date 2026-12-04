@@ -10,7 +10,9 @@ export function fixtureRuntime(fixture: Awaited<ReturnType<typeof startFixture>>
     discovery: { url: `${fixture.origin}/discovery`, credential: async caller => caller.id === 'alice' ? fixture.tokens.alice : fixture.tokens.bob },
     credentials: async () => fixture.tokens.service,
     canSelect: async () => true,
-    authorize: async (context, tool, args) => tool.id !== 'billing.lookup_invoice' || context.caller.id === 'alice' && args.invoice_id === '123',
+    authorize: async (context, tool, args) => (!['billing.lookup_invoice', 'billing.invoice_details', 'billing.payment_history'].includes(tool.id)
+      || context.caller.id === 'alice' && args.invoice_id === '123')
+      && (!['billing.list_invoices', 'billing.account_balance'].includes(tool.id) || context.caller.id === 'alice' && args.customer_id === '456'),
     ...overrides,
   });
 }

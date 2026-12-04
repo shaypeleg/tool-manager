@@ -112,7 +112,7 @@ test('standalone services resolve only role secrets and inspection trusts the ge
   assert.equal(inspected.code, 0, inspected.stderr);
   const result = JSON.parse(inspected.stdout);
   assert.deepEqual(result.health, { discovery: 'ready', fixtures: 'ready' });
-  assert.deepEqual(result.tools.map((tool: { id: string }) => tool.id).sort(), ['billing.dispute_policy', 'billing.lookup_invoice']);
+  assert.deepEqual(result.tools.map((tool: { id: string }) => tool.id).sort(), ["billing.account_balance","billing.dispute_policy","billing.invoice_details","billing.list_invoices","billing.lookup_invoice","billing.payment_history","billing.payment_terms"]);
   assert.equal(JSON.stringify(result).includes('billing.restricted'), false);
   for (const value of Object.values(context.env).filter((value): value is string => typeof value === 'string')) assert.equal((discovery.stderr + fixtures.stderr + inspected.stdout + inspected.stderr).includes(value), false);
 }));

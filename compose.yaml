@@ -1,0 +1,21 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Containerfile
+    entrypoint: [node, web/server.mjs]
+    command: []
+    environment:
+      TOOL_MANAGER_WEB_HOST: 0.0.0.0
+      TOOL_MANAGER_WEB_PORT: 8080
+      TOOL_MANAGER_WATSONX_URL: ${TOOL_MANAGER_WATSONX_URL:-}
+      TOOL_MANAGER_WATSONX_API_KEY: ${TOOL_MANAGER_WATSONX_API_KEY:-}
+      TOOL_MANAGER_WATSONX_AGENT_ID: ${TOOL_MANAGER_WATSONX_AGENT_ID:-}
+    ports:
+      - '127.0.0.1:${TOOL_MANAGER_WEB_PORT:-8080}:8080'
+    init: true
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8080/healthz').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
+      interval: 15s
+      timeout: 3s
+      retries: 3

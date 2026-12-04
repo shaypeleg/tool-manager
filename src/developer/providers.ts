@@ -4,6 +4,8 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js';
 import type { Definition, JsonObject, JsonSchema } from '../domain.ts';
+import { validator } from '../catalog.ts';
+import { additionalBillingTools } from './billing.ts';
 
 export interface BillingManual {
   manual_version: string;
@@ -12,7 +14,7 @@ export interface BillingManual {
 }
 
 export function createBillingDefinitions(origin: string): { invoiceManual: BillingManual; policyDefinition: Definition } {
-  return {
+  const definitions: { invoiceManual: BillingManual; policyDefinition: Definition } = {
     invoiceManual: { manual_version: '1.0.0', utcp_version: '1.0.1', tools: [{
       name: 'lookup_invoice',
       description: 'Retrieve the amount due and currency for one invoice by its invoice ID.',
@@ -24,6 +26,12 @@ export function createBillingDefinitions(origin: string): { invoiceManual: Billi
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       outputSchema: { type: 'object', properties: { dispute_days: { type: 'integer' } }, required: ['dispute_days'], additionalProperties: false } },
   };
+  for (const { definition, path } of additionalBillingTools) {
+    if (path) definitions.invoiceManual.tools.push({ name: definition.name, description: definition.description,
+      inputs: definition.inputSchema, outputs: definition.outputSchema,
+      tool_call_template: { call_template_type: 'http', http_method: 'GET', url: `${origin}${path}` } });
+  }
+  return definitions;
 }
 export function invoiceResult(invoiceId: string): JsonObject { return { invoice_id: invoiceId, amount_due: 125.5, currency: 'USD' }; }
 export function policyResult(): JsonObject { return { dispute_days: 30 }; }
@@ -32,6 +40,8 @@ interface PolicyOptions {
   tokens(): readonly string[];
   definition(): Definition | Promise<Definition>;
   execute?(token: string): JsonObject | Promise<JsonObject>;
+  additionalTools?(): Definition[];
+  executeTool?(name: string, args: JsonObject): JsonObject | undefined;
   beforeInitialize?(token: string): Promise<void>;
   beforeList?(): Promise<void>;
   observe?(method: 'initialize' | 'tools/list' | 'tools/call' | 'other'): void;
@@ -72,15 +82,19 @@ export function createPolicyHandler(options: PolicyOptions) {
         server.setRequestHandler(ListToolsRequestSchema, async () => {
           await options.beforeList?.();
           const definition = await options.definition();
-          return { tools: [{ ...structuredClone(definition),
-            inputSchema: { ...structuredClone(definition.inputSchema), type: 'object' },
-            outputSchema: { ...structuredClone(definition.outputSchema), type: 'object' } }] };
+          return { tools: [definition, ...(options.additionalTools?.() ?? [])].map(tool => ({ ...structuredClone(tool),
+            inputSchema: { ...structuredClone(tool.inputSchema), type: 'object' as const },
+            outputSchema: { ...structuredClone(tool.outputSchema), type: 'object' as const } })) };
         });
         server.setRequestHandler(CallToolRequestSchema, async call => {
           const definition = await options.definition();
-          if (call.params.name !== definition.name) throw new McpError(ErrorCode.InvalidParams, 'unknown_tool');
-          if (Object.keys(call.params.arguments ?? {}).length !== 0) throw new McpError(ErrorCode.InvalidParams, 'invalid_arguments');
-          const result = options.execute ? await options.execute(token) : policyResult();
+          const selected = [definition, ...(options.additionalTools?.() ?? [])].find(tool => tool.name === call.params.name);
+          if (!selected) throw new McpError(ErrorCode.InvalidParams, 'unknown_tool');
+          const args = call.params.arguments ?? {};
+          if (!validator(selected.inputSchema)(args)) throw new McpError(ErrorCode.InvalidParams, 'invalid_arguments');
+          const result = selected.name === definition.name ? (options.execute ? await options.execute(token) : policyResult())
+            : options.executeTool?.(selected.name, args as JsonObject);
+          if (!result) throw new McpError(ErrorCode.InvalidParams, 'not_found');
           return { structuredContent: result, content: [{ type: 'text', text: JSON.stringify(result) }] };
         });
         session = { token, server, transport };

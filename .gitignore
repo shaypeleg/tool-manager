@@ -9,6 +9,8 @@
 /secrets/
 /secrets.*
 /.local/
+/start-wxo.sh
+/deploy/wxo/__pycache__/
 *.key
 *.pem
 *.p12

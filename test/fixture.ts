@@ -7,6 +7,7 @@ import { parseCatalog } from '../src/catalog.ts';
 import { createDiscoveryHandler } from '../src/discovery.ts';
 import type { Catalog, Definition, JsonObject } from '../src/domain.ts';
 import { createBillingDefinitions, createPolicyHandler, invoiceResult, policyResult } from '../src/developer/providers.ts';
+import { additionalBillingResult, additionalBillingTools } from '../src/developer/billing.ts';
 import type { BillingManual } from '../src/developer/providers.ts';
 
 interface Controls {
@@ -49,6 +50,8 @@ export async function startFixture() {
   const policy = createPolicyHandler({
     tokens: () => [tokens.service, ...(controls.additionalServiceTokens ?? [])],
     definition: () => policyDefinition,
+    additionalTools: () => additionalBillingTools.filter(tool => !tool.path).map(tool => tool.definition),
+    executeTool: additionalBillingResult,
     beforeInitialize: async token => { if (controls.policyInitializeGate?.token === token) await controls.policyInitializeGate.wait; },
     beforeList: async () => {
       counts.policyMetadataReads++;
@@ -93,6 +96,14 @@ export async function startFixture() {
         await controls.metadataDelay;
         if (!controls.metadataOnline) return json(response, 503, { error: 'metadata_unavailable' });
         return json(response, 200, controls.manualResponse ?? invoiceManual);
+      }
+      for (const { definition, path: template } of additionalBillingTools) {
+        if (!template || request.method !== 'GET') continue;
+        const match = path.match(new RegExp(`^${template.replace(/\{[^}]+\}/g, '([^/]+)')}$`));
+        if (!match) continue;
+        const key = template.match(/\{([^}]+)\}/)![1]!;
+        const result = additionalBillingResult(definition.name, { [key]: decodeURIComponent(match[1]!) });
+        return json(response, result ? 200 : 404, result ?? { error: 'not_found' });
       }
       if (request.method === 'GET' && path.startsWith('/invoices/')) {
         await controls.invoiceDelay;

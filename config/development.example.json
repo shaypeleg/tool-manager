@@ -46,10 +46,33 @@
         {
           "id": "billing.dispute_policy",
           "version": "1.0"
+        },
+        {
+          "id": "billing.invoice_details",
+          "version": "1.0"
+        },
+        {
+          "id": "billing.list_invoices",
+          "version": "1.0"
+        },
+        {
+          "id": "billing.payment_history",
+          "version": "1.0"
+        },
+        {
+          "id": "billing.account_balance",
+          "version": "1.0"
+        },
+        {
+          "id": "billing.payment_terms",
+          "version": "1.0"
         }
       ],
       "invoiceIds": [
         "123"
+      ],
+      "customerIds": [
+        "456"
       ]
     },
     {
@@ -70,9 +93,30 @@
         {
           "id": "billing.dispute_policy",
           "version": "1.0"
+        },
+        {
+          "id": "billing.invoice_details",
+          "version": "1.0"
+        },
+        {
+          "id": "billing.list_invoices",
+          "version": "1.0"
+        },
+        {
+          "id": "billing.payment_history",
+          "version": "1.0"
+        },
+        {
+          "id": "billing.account_balance",
+          "version": "1.0"
+        },
+        {
+          "id": "billing.payment_terms",
+          "version": "1.0"
         }
       ],
-      "invoiceIds": []
+      "invoiceIds": [],
+      "customerIds": []
     }
   ],
   "providerCredential": {

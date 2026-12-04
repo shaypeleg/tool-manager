@@ -1,0 +1,208 @@
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { pathToFileURL } from 'node:url';
+import { createAgentClient } from './watsonx.mjs';
+
+const sessionLifetime = 30 * 60_000;
+const sessionLimit = 64;
+const turnLimit = 16;
+const activeLimit = 8;
+const hostPattern = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i;
+const securityHeaders = {
+  'Cache-Control': 'no-store',
+  'Content-Security-Policy': "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+};
+
+class RequestError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function json(response, status, data) {
+  response.writeHead(status, { ...securityHeaders, 'Content-Type': 'application/json; charset=utf-8' });
+  response.end(JSON.stringify(data));
+}
+
+async function readMessage(request) {
+  if (request.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
+    throw new RequestError(415, 'Send the message as JSON.');
+  }
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length;
+    if (bytes > 24_576) {
+      request.resume();
+      throw new RequestError(413, 'The message is too long.');
+    }
+    chunks.push(chunk);
+  }
+  let data;
+  try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw new RequestError(400, 'The message could not be read.'); }
+  const message = typeof data?.message === 'string' ? data.message.trim() : '';
+  const conversationId = data?.conversationId;
+  if (!message || message.length > 4000 || (conversationId !== undefined &&
+    (typeof conversationId !== 'string' || !/^[a-f0-9-]{36}$/i.test(conversationId))) ||
+    Object.keys(data).some(key => key !== 'message' && key !== 'conversationId')) {
+    throw new RequestError(400, 'Enter a message of 1 to 4,000 characters.');
+  }
+  return { message, conversationId };
+}
+
+async function previewReply({ messages }) {
+  let question = messages.at(-1).content.toLowerCase();
+  const previous = messages.slice(0, -1);
+  const prompt = previous.findLast(message => message.role === 'user')?.content ?? '';
+  const reply = previous.findLast(message => message.role === 'assistant')?.content ?? '';
+  // A bare ID answers the preceding clarification, rather than starting a new task.
+  if (/^\d+$/.test(question) && /Supply a[n]? (?:customer|invoice) ID/.test(reply)) {
+    const resource = reply.includes('customer ID') ? 'customer' : 'invoice';
+    question = prompt.toLowerCase() + ' ' + resource + ' ' + question;
+  }
+  let invoice;
+  let customer;
+  for (const message of [...previous, { role: 'user', content: question }]) {
+    // Only successful preview results introduce related resource IDs. Help and
+    // unavailable responses mention sample IDs that are not the user's context.
+    if (message.role !== 'user' && !message.content.startsWith('### Sample')) continue;
+    const content = message.content.replace(/\*/g, '');
+    const nextCustomer = content.match(/\bcustomer(?:\s+(?:id|number))?\s*#?\s*(\d+)\b/i)?.[1];
+    const nextInvoice = content.match(/\b(?:invoice|bill)(?:\s+(?:id|number))?\s*#?\s*(\d+)\b/i)?.[1];
+    if (nextCustomer && nextCustomer !== customer) invoice = undefined;
+    customer = nextCustomer ?? customer;
+    invoice = nextInvoice ?? invoice;
+  }
+  if (/payment terms|payment methods|accepted methods|how.*pay\b|days after/.test(question)) {
+    return { answer: '### Sample payment terms\n\nInvoices are due **30 days** after issue. Accepted methods: **bank transfer** and **card**.' };
+  }
+  if (/payment history|payments|paid|received/.test(question)) {
+    if (!invoice) return { answer: 'Supply an invoice ID to see sample payment history.' };
+    return { answer: invoice === '123' ? '### Sample payment history\n\nInvoice **123** received **74.50 USD** on **2026-11-20** (payment pay-001).'
+      : 'That sample invoice is unavailable. This preview contains invoice 123.' };
+  }
+  if (/balance|list|all invoices|invoices.*customer/.test(question)) {
+    if (!customer) return { answer: 'Supply a customer ID to see sample invoices or an account balance.' };
+    if (customer !== '456') return { answer: 'That sample customer is unavailable. This preview contains customer 456.' };
+    return { answer: /balance/.test(question) ? '### Sample account balance\n\nCustomer **456** has **125.50 USD** outstanding across **1** open invoice.'
+      : '### Sample customer invoices\n\nCustomer **456**: invoice **123** is **open**, with **125.50 USD** due on **2026-12-15**.' };
+  }
+  if (/details|status|due date|when.*due|issued/.test(question)) {
+    if (!invoice) return { answer: 'Supply an invoice ID to see sample invoice details.' };
+    return { answer: invoice === '123' ? '### Sample invoice details\n\nInvoice **123** for customer **456** is **open**. Issued **2026-11-15**, due **2026-12-15**. Total **200.00 USD**, paid **74.50 USD**, amount due **125.50 USD**.'
+      : 'That sample invoice is unavailable. This preview contains invoice 123.' };
+  }
+  if (question.includes('dispute')) return { answer: '### Dispute policy\n\nIn the sample billing policy, customers have **30 days** to dispute an invoice.' };
+  if (invoice === '123') return { answer: [
+    '### Sample invoice 123',
+    '',
+    '| Field | Details |',
+    '| --- | --- |',
+    '| Invoice ID | 123 |',
+    '| Amount due | **125.50 USD** |',
+  ].join('\n') };
+  if (invoice) return { answer: 'That sample invoice is unavailable. This preview contains invoice 123.' };
+  if (/\binvoice\b/.test(question) && /amount due|owe|this invoice|that invoice/.test(question)) {
+    return { answer: 'Supply an invoice ID to see the sample amount due.' };
+  }
+  return { answer: 'This local preview supports invoice details, payment history, customer invoice listings, account balances, payment terms and dispute policy. Use invoice **123** or customer **456**. Try these sample questions:\n\n- **Invoice lookup:** How much is due on invoice 123?\n- **Dispute policy:** How long can I dispute an invoice?' };
+}
+
+export async function createWebServer(env = process.env, dependencies) {
+  const agentClient = createAgentClient(env, dependencies);
+  const answerMessage = agentClient ?? previewReply;
+  const mode = agentClient ? 'watsonx' : 'preview';
+  const sessions = new Map();
+  let activeRequests = 0;
+  const assets = new Map(await Promise.all([
+    ['/', './public/index.html', 'text/html'],
+    ['/app.css', './public/app.css', 'text/css'],
+    ['/app.js', './public/app.js', 'text/javascript'],
+    ['/chat-markdown.mjs', './chat-markdown.mjs', 'text/javascript'],
+    ['/vendor/markdown-it.mjs', import.meta.resolve('markdown-it/browser'), 'text/javascript'],
+  ].map(async ([url, file, media]) => [url, { data: await readFile(new URL(file, import.meta.url)), media }])));
+
+  const server = createServer({ requestTimeout: 10_000, headersTimeout: 8_000 }, async (request, response) => {
+    try {
+      const host = request.headers.host;
+      if (!host || !hostPattern.test(host)) throw new RequestError(403, 'Open the app through localhost.');
+      const path = request.url;
+      if (request.method === 'GET' && assets.has(path)) {
+        const asset = assets.get(path);
+        response.writeHead(200, { ...securityHeaders, 'Content-Type': `${asset.media}; charset=utf-8` });
+        response.end(asset.data);
+        return;
+      }
+      if (request.method === 'GET' && path === '/healthz') return json(response, 200, { status: 'ok' });
+      if (request.method === 'GET' && path === '/api/status') return json(response, 200, { mode });
+      if (path !== '/api/chat') throw new RequestError(404, 'Page not found.');
+      if (request.method !== 'POST') throw new RequestError(405, 'Use POST to send a message.');
+      if (request.headers.origin !== `http://${host}`) throw new RequestError(403, 'Send messages from the local chat app.');
+      const { message, conversationId } = await readMessage(request);
+      const now = Date.now();
+      for (const [id, session] of sessions) {
+        if (!session.pending && session.expiresAt <= now) sessions.delete(id);
+      }
+      const existing = conversationId ? sessions.get(conversationId) : undefined;
+      if (conversationId && !existing) throw new RequestError(409, 'This chat expired. Start a new chat.');
+      if (existing?.pending) throw new RequestError(409, 'Wait for the current reply before sending another message.');
+      if (existing?.messages.length >= turnLimit * 2) throw new RequestError(409, 'This chat reached its limit. Start a new chat.');
+      if (activeRequests >= activeLimit || (!existing && sessions.size >= sessionLimit)) {
+        throw new RequestError(429, 'The local chat is busy. Try again later.');
+      }
+      const id = conversationId ?? randomUUID();
+      const session = existing ?? { messages: [], threadId: undefined, pending: false, expiresAt: now + sessionLifetime };
+      sessions.set(id, session);
+      session.pending = true;
+      activeRequests++;
+      const disconnect = new AbortController();
+      response.once('close', () => disconnect.abort());
+      try {
+        const messages = [...session.messages, { role: 'user', content: message }];
+        const reply = await answerMessage({ messages, threadId: session.threadId, signal: disconnect.signal });
+        session.messages = [...messages, { role: 'assistant', content: reply.answer }];
+        session.threadId = reply.threadId;
+        session.expiresAt = Date.now() + sessionLifetime;
+        json(response, 200, { conversationId: id, answer: reply.answer });
+      } catch {
+        if (!existing) sessions.delete(id);
+        if (!response.destroyed) json(response, 502, { error: 'WxO could not answer. Check the configured agent or try again.' });
+      } finally {
+        activeRequests--;
+        session.pending = false;
+      }
+    } catch (error) {
+      if (response.destroyed) return;
+      if (error instanceof RequestError) json(response, error.status, { error: error.message });
+      else json(response, 500, { error: 'The local app could not complete the request.' });
+    }
+  });
+  return { server, mode };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const { server, mode } = await createWebServer();
+    const port = Number(process.env.TOOL_MANAGER_WEB_PORT ?? 8080);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('invalid_port');
+    server.once('error', () => { console.error('Could not bind the web server. Check the configured port.'); process.exitCode = 1; });
+    server.listen(port, process.env.TOOL_MANAGER_WEB_HOST ?? '127.0.0.1', () => {
+      console.log(`Tool Manager web listening on port ${port} (${mode}).`);
+    });
+    const stop = () => {
+      server.close();
+      const timer = setTimeout(() => server.closeAllConnections(), 1000);
+      timer.unref();
+    };
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+  } catch {
+    console.error('Could not start Tool Manager web. Check the WxO instance URL, Service ID key, agent UUID, and port.');
+    process.exitCode = 1;
+  }
+}

@@ -14,7 +14,7 @@ Use the [milestone checklist](tasks.md#first-end-to-end-milestone) to verify bot
 
 The [developer runtime requirements](docs/runtime-requirements.md) record the components, current status, and operational requirements for running the prototype. Only the agent needs an LLM. The existing evaluator starts local discovery and fake provider endpoints, so the first live test needs model configuration and credentials rather than external hosting.
 
-The remaining live model checks stay open until the operator supplies model access. While credentials are deferred, build and test the local developer tools with synthetic model replies. Those tests do not complete the live milestone or justify SDK API stabilization and hosted promotion. Deliver the following units in order.
+The remaining live model checks require measured runs against the operator-configured model. Connection validation and synthetic model replies do not complete that milestone or justify SDK API stabilization and hosted promotion. Local developer tools can proceed independently. Deliver the following units in order.
 
 1. Add standalone entrypoints for discovery and the fake providers. Supply explicit endpoint, identity, catalog, and secret configuration.
 2. Add a minimal agent CLI that accepts a prompt and supports interactive use. Document start, stop, restart, health, logs, configuration changes, and reviewed catalog updates.

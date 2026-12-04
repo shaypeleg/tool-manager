@@ -1,5 +1,5 @@
 {
-  "revision": 1,
+  "revision": 2,
   "tools": [
     {
       "id": "billing.lookup_invoice",
@@ -74,6 +74,394 @@
         }
       },
       "target": { "protocol": "mcp", "endpoint": "https://fixture.invalid/policy" }
+    },
+    {
+      "id": "billing.invoice_details",
+      "version": "1.0",
+      "status": "approved",
+      "visibility": [
+        "alice",
+        "bob"
+      ],
+      "credential": {
+        "kind": "service",
+        "audience": "https://fixture.invalid/"
+      },
+      "definition": {
+        "name": "invoice_details",
+        "description": "Read invoice details including status, issue date, due date, total charges and amount paid by invoice ID.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "invoice_id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "invoice_id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "invoice_id": {
+              "type": "string"
+            },
+            "customer_id": {
+              "type": "string"
+            },
+            "amount_total": {
+              "type": "number",
+              "minimum": 0
+            },
+            "amount_paid": {
+              "type": "number",
+              "minimum": 0
+            },
+            "amount_due": {
+              "type": "number",
+              "minimum": 0
+            },
+            "currency": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "paid"
+              ]
+            },
+            "issued_date": {
+              "type": "string"
+            },
+            "due_date": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "invoice_id",
+            "customer_id",
+            "amount_total",
+            "amount_paid",
+            "amount_due",
+            "currency",
+            "status",
+            "issued_date",
+            "due_date"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "target": {
+        "protocol": "utcp",
+        "manual": "https://fixture.invalid/manual",
+        "callTemplate": {
+          "call_template_type": "http",
+          "http_method": "GET",
+          "url": "https://fixture.invalid/invoices/{invoice_id}/details"
+        }
+      }
+    },
+    {
+      "id": "billing.list_invoices",
+      "version": "1.0",
+      "status": "approved",
+      "visibility": [
+        "alice",
+        "bob"
+      ],
+      "credential": {
+        "kind": "service",
+        "audience": "https://fixture.invalid/"
+      },
+      "definition": {
+        "name": "list_invoices",
+        "description": "List invoices for a customer ID, including outstanding amounts, status and due dates.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "customer_id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "customer_id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "customer_id": {
+              "type": "string"
+            },
+            "invoices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "invoice_id": {
+                    "type": "string"
+                  },
+                  "customer_id": {
+                    "type": "string"
+                  },
+                  "amount_total": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "amount_paid": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "amount_due": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "paid"
+                    ]
+                  },
+                  "issued_date": {
+                    "type": "string"
+                  },
+                  "due_date": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "invoice_id",
+                  "customer_id",
+                  "amount_total",
+                  "amount_paid",
+                  "amount_due",
+                  "currency",
+                  "status",
+                  "issued_date",
+                  "due_date"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "customer_id",
+            "invoices"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "target": {
+        "protocol": "utcp",
+        "manual": "https://fixture.invalid/manual",
+        "callTemplate": {
+          "call_template_type": "http",
+          "http_method": "GET",
+          "url": "https://fixture.invalid/customers/{customer_id}/invoices"
+        }
+      }
+    },
+    {
+      "id": "billing.payment_history",
+      "version": "1.0",
+      "status": "approved",
+      "visibility": [
+        "alice",
+        "bob"
+      ],
+      "credential": {
+        "kind": "service",
+        "audience": "https://fixture.invalid/"
+      },
+      "definition": {
+        "name": "payment_history",
+        "description": "Read payment history, received amounts and payment dates for an invoice ID.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "invoice_id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "invoice_id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "invoice_id": {
+              "type": "string"
+            },
+            "payments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "payment_id": {
+                    "type": "string"
+                  },
+                  "amount": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "received_date": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "payment_id",
+                  "amount",
+                  "currency",
+                  "received_date"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "invoice_id",
+            "payments"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "target": {
+        "protocol": "utcp",
+        "manual": "https://fixture.invalid/manual",
+        "callTemplate": {
+          "call_template_type": "http",
+          "http_method": "GET",
+          "url": "https://fixture.invalid/invoices/{invoice_id}/payments"
+        }
+      }
+    },
+    {
+      "id": "billing.account_balance",
+      "version": "1.0",
+      "status": "approved",
+      "visibility": [
+        "alice",
+        "bob"
+      ],
+      "credential": {
+        "kind": "service",
+        "audience": "https://fixture.invalid/"
+      },
+      "definition": {
+        "name": "account_balance",
+        "description": "Read the outstanding account balance and number of open invoices for a customer ID.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "customer_id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "customer_id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "customer_id": {
+              "type": "string"
+            },
+            "amount_due": {
+              "type": "number",
+              "minimum": 0
+            },
+            "currency": {
+              "type": "string"
+            },
+            "open_invoices": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "customer_id",
+            "amount_due",
+            "currency",
+            "open_invoices"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "target": {
+        "protocol": "utcp",
+        "manual": "https://fixture.invalid/manual",
+        "callTemplate": {
+          "call_template_type": "http",
+          "http_method": "GET",
+          "url": "https://fixture.invalid/customers/{customer_id}/balance"
+        }
+      }
+    },
+    {
+      "id": "billing.payment_terms",
+      "version": "1.0",
+      "status": "approved",
+      "visibility": [
+        "alice",
+        "bob"
+      ],
+      "credential": {
+        "kind": "service",
+        "audience": "https://fixture.invalid/"
+      },
+      "definition": {
+        "name": "payment_terms",
+        "description": "Read billing payment terms: how many days after issue an invoice is due and which payment methods are accepted.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "due_days": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "accepted_methods": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "due_days",
+            "accepted_methods"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "target": {
+        "protocol": "mcp",
+        "endpoint": "https://fixture.invalid/policy"
+      }
     }
   ]
 }

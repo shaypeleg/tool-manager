@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat · Tool Manager</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 12h6m2 0h6M12 5v6m0 2v6M5 5h2v2H5zm12 0h2v2h-2zM5 17h2v2H5zm12 0h2v2h-2z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
+      <span>Tool Manager</span>
+    </div>
+    <div class="mode" id="mode" role="status"><span class="dot" aria-hidden="true"></span><span id="mode-label">Checking connection</span></div>
+  </header>
+  <main class="workspace">
+    <section class="pane chat" aria-labelledby="chat-title">
+      <div class="pane-head">
+        <h1 id="chat-title">Chat</h1>
+        <button class="secondary" id="reset" type="button" disabled>New chat</button>
+      </div>
+      <div class="chat-body" id="chat-body">
+        <div class="empty" id="welcome">
+          <h2>Billing assistant</h2>
+          <p>Ask about a sample invoice or the billing policy.</p>
+          <div class="examples" aria-label="Example questions">
+            <button type="button" data-prompt="How much is due on invoice 123?">How much is due on invoice 123?<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 15 15 5m-7 0h7v7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg></button>
+            <button type="button" data-prompt="How long can I dispute an invoice?">How long can I dispute an invoice?<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 15 15 5m-7 0h7v7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg></button>
+          </div>
+        </div>
+        <ol class="messages" id="messages" role="log" aria-label="Conversation" aria-live="polite"></ol>
+      </div>
+      <div class="composer-area">
+        <p class="notice" id="notice" role="alert" hidden></p>
+        <p class="sending" id="sending" role="status" hidden>Waiting for the agent…</p>
+        <form class="composer" id="composer">
+          <label class="sr-only" for="message">Message the billing assistant</label>
+          <textarea id="message" name="message" rows="2" maxlength="4000" placeholder="Ask the billing assistant…" required></textarea>
+          <button id="send" class="primary" type="submit" disabled>Send <svg viewBox="0 0 20 20" aria-hidden="true" fill="none"><path d="M10 15V5m-4.5 4.5L10 5l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </form>
+      </div>
+    </section>
+    <section class="pane flow" aria-labelledby="flow-title">
+      <div class="pane-head">
+        <h2 id="flow-title">Agent flow</h2>
+        <span class="placeholder-label">Placeholder</span>
+      </div>
+      <div class="flow-body">
+        <div class="flow-empty">
+          <svg class="flow-symbol" viewBox="0 0 180 100" fill="none" aria-hidden="true">
+            <path d="M39 50h28m46 0h28M90 64v22m0-72v22" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 5"/>
+            <rect x="14" y="37" width="25" height="26" rx="5" stroke="currentColor" stroke-width="1.5"/>
+            <rect x="67" y="36" width="46" height="28" rx="6" stroke="currentColor" stroke-width="1.5"/>
+            <rect x="141" y="37" width="25" height="26" rx="5" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M84 50h12m-6-6v12M23 50h7m120 0h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <h3>Flow visualization</h3>
+          <p>Agent, MCP discovery, and tool activity will appear here when tracing is added.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { createDiscoveryHandler } from '../discovery.ts';
 import { createBillingDefinitions, createPolicyHandler, invoiceResult } from './providers.ts';
+import { additionalBillingResult, additionalBillingTools } from './billing.ts';
 import { DeveloperError, discoveryPrincipals, resolveSecret } from './config.ts';
 import type { DeveloperConfig, ServiceRole } from './config.ts';
 
@@ -66,7 +67,9 @@ export async function startDeveloperService(role: ServiceRole, config: Developer
   const { principals, providerToken, cert, key } = await serviceInputs(role, config, env);
   const definitions = createBillingDefinitions(config.fixturesUrl);
   const discovery = role === 'discovery' ? createDiscoveryHandler({ getCatalog: () => config.catalog, principals: principals! }) : undefined;
-  const policy = role === 'fixtures' ? createPolicyHandler({ tokens: () => [providerToken!], definition: () => definitions.policyDefinition }) : undefined;
+  const policy = role === 'fixtures' ? createPolicyHandler({ tokens: () => [providerToken!], definition: () => definitions.policyDefinition,
+    additionalTools: () => additionalBillingTools.filter(tool => !tool.path).map(tool => tool.definition),
+    executeTool: additionalBillingResult }) : undefined;
   let accepting = true;
   let closing: Promise<void> | undefined;
   const sockets = new Set<Duplex>();
@@ -96,9 +99,17 @@ export async function startDeveloperService(role: ServiceRole, config: Developer
         else await policy!.handle(request, response, body);
         return;
       }
-      if (role !== 'fixtures' || path !== '/manual' && !/^\/invoices\/[^/]+$/.test(path)) { json(response, 404, { error: 'not_found' }); request.resume(); return; }
+      const extra = additionalBillingTools.filter(tool => tool.path).map(tool => ({ ...tool,
+        match: path.match(new RegExp(`^${tool.path!.replace(/\{[^}]+\}/g, '([^/]+)')}$`)) })).find(tool => tool.match);
+      if (role !== 'fixtures' || path !== '/manual' && !/^\/invoices\/[^/]+$/.test(path) && !extra) { json(response, 404, { error: 'not_found' }); request.resume(); return; }
       if (request.method !== 'GET') { json(response, 405, { error: 'method_not_allowed' }); request.resume(); return; }
       if (request.headers.authorization !== `Bearer ${providerToken}`) { json(response, 401, { error: 'unauthorized' }); request.resume(); return; }
+      if (extra) {
+        const key = extra.path!.match(/\{([^}]+)\}/)![1]!;
+        const result = additionalBillingResult(extra.definition.name, { [key]: decodeURIComponent(extra.match![1]!) });
+        json(response, result ? 200 : 404, result ?? { error: 'not_found' });
+        request.resume(); return;
+      }
       json(response, 200, path === '/manual' ? definitions.invoiceManual : invoiceResult(decodeURIComponent(path.slice('/invoices/'.length))));
       request.resume();
     })().catch(error => {

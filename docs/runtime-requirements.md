@@ -22,7 +22,7 @@ The agent calls the LLM. Discovery uses deterministic search, and the fake provi
 
 The model connection uses an OpenAI-compatible Chat Completions API with tool calling. Its base URL, model identifier, and API key are host configuration. The compatible API format leaves the actual model provider configurable.
 
-The built-in adapter uses `TOOL_MANAGER_BASE_URL`, `TOOL_MANAGER_MODEL`, and `TOOL_MANAGER_API_KEY`. Its tool-calling path has been tested against a synthetic HTTPS model endpoint. The live evaluator also accepts a trusted module exporting an AI SDK model or gateway model ID. Real model access remains pending because the operator will supply the key later.
+The built-in adapter uses `TOOL_MANAGER_BASE_URL`, `TOOL_MANAGER_MODEL`, and `TOOL_MANAGER_API_KEY`. Its tool-calling path has been tested against a synthetic HTTPS model endpoint. The live evaluator also accepts a trusted module exporting an AI SDK model or gateway model ID. Operator-supplied Orchestrate access has passed authentication, model discovery, and a real function call through the project AI SDK. The [Orchestrate module](run-prototype.md#watson-orchestrate) handles token renewal without changing the agent interface. The full live selection evaluation remains open.
 
 The local live test needs Node.js, npm, OpenSSL, and model access. External hosting and a browser are not prerequisites. [Run the prototype](run-prototype.md#measure-live-model-selection) documents the existing evaluator.
 
@@ -37,6 +37,8 @@ These are developer-operated services. The SDK continues to call network endpoin
 ### Developer CLI
 
 Package scripts cover tests, builds, the scripted demo, live evaluation, local initialization, service startup, catalog inspection, and the agent CLI. [Run the developer stack](run-developer-stack.md) documents the management workflow.
+
+`npm start` prepares missing default configuration, starts both local services, waits for HTTPS readiness, and opens the configured agent. `npm start -- --scripted` selects the explicit no-key example. Prompt mode runs one task and exits. EOF, interrupts, startup errors, and client failures close the resources owned by this command. Existing listeners and configuration are preserved.
 
 The CLI accepts a prompt argument or an interactive prompt loop and reports the answer, selected tool and exact version, available metrics, and safe failures. Missing model configuration produces setup instructions without requesting a key through the agent conversation. The explicit scripted-model example exercises both billing tasks without an external model.
 
@@ -73,10 +75,10 @@ The SDK audit callback remains the separate proposal P06 in the [decision regist
 
 An external host and persistent database are unnecessary for the initial local live test. Durable catalog restrictions and rollback remain required before a team pilot under the [pilot plan](../planning.md#before-a-team-pilot).
 
-### Optional browser viewer
+### Browser chat and future flow viewer
 
-A browser client and an agent HTTP API are not implemented. The viewer is a follow-up after the live local test, CLI, and hosted test.
+The [local browser chat](run-developer-stack.md#run-the-browser-chat) uses one container for the frontend and its backend. The backend serves the page, holds local conversation state, and calls a native WxO agent with the configured Service ID. WxO runs the model, agent loop, and imported synthetic billing tools. The second pane reserves space for a flow viewer.
 
-The initial viewer must show authorized task status, answers, selected tools and versions, available metrics, and safe errors. A small authenticated agent HTTP API must provide those views while preserving caller and task isolation. Model and provider credentials remain in the trusted host.
+The future flow viewer needs authorized task status, answers, selected tools and versions, available metrics, and safe errors. An authenticated API must preserve caller and task isolation when that data is exposed. Model and provider credentials remain in the trusted host.
 
-Prompt submission through the browser can follow the read-only viewer. Catalog publication remains an administrator-controlled workflow. A browser administration UI is not a first-release requirement.
+Catalog publication remains an administrator-controlled workflow. A browser administration UI is outside the first release.

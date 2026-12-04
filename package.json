@@ -7,6 +7,9 @@
     "node": ">=24.12.0"
   },
   "scripts": {
+    "start": "node scripts/start-development.ts",
+    "start:podman": "sh scripts/start-podman.sh",
+    "web": "node --env-file-if-exists=.env web/server.mjs",
     "typecheck": "tsc --noEmit",
     "build": "tsc --outDir dist --declaration && node scripts/copy-assets.mjs",
     "test": "node scripts/with-test-ca.mjs --test test/*.test.ts",
@@ -23,6 +26,7 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "ai": "7.1.0",
     "ajv": "8.20.0",
+    "markdown-it": "15.0.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
