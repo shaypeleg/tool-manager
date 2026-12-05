@@ -166,9 +166,9 @@ test('running discovery changes immediately while removed fixture endpoints stil
   assert.deepEqual(await call('alice', 'billing.make_payment', { invoice_id: '999' }), { error: 'denied' });
   const cycle = await call('alice', 'utility.today', {}, true);
   assert.equal(cycle.before.timezone, 'UTC');
-  assert.equal(cycle.during, 'approval_unavailable');
+  assert.equal(cycle.during, 'denied');
   assert.equal(cycle.enabled.timezone, 'UTC');
-  assert.equal(cycle.removed, 'approval_unavailable');
+  assert.equal(cycle.removed, 'denied');
   assert.equal(cycle.restored.timezone, 'UTC');
 }));
 

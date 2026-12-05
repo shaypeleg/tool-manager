@@ -438,3 +438,26 @@ test('simultaneous browser streams keep their calls and threads isolated', async
     assert.notEqual(threads[0], threads[1]);
   } finally { await app.close(); }
 });
+
+test('web chat explains model gateway failures in JSON and streaming responses without leaking upstream details', async () => {
+  for (const status of [403, 525]) {
+    const { server } = await createWebServer({ TOOL_MANAGER_WATSONX_MODEL: 'fixture-model' }, { agentClient: async () => {
+      throw Object.assign(new Error(`${key} ${token}`), { source: 'model', upstreamStatus: status });
+    } });
+    server.listen(0, '127.0.0.1'); await once(server, 'listening');
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    try {
+      assert.deepEqual(await fetch(`${origin}/api/status`).then(response => response.json()), { mode: 'watsonx', model: 'fixture-model', execution: 'utcp' });
+      for (const accept of ['application/json', streamingAccept]) {
+        const response = await fetch(`${origin}/api/chat`, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', Accept: accept },
+          body: JSON.stringify({ message: 'Hello' }) });
+        const body = await response.text();
+        assert.equal(response.status, accept === streamingAccept ? 200 : 502);
+        assert.match(body, /model_unavailable/);
+        assert.match(body, new RegExp(`HTTP ${status}`));
+        if (status === 525) assert.match(body, /upstream SSL handshake failed/);
+        assert.ok(!body.includes(key) && !body.includes(token));
+      }
+    } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
+  }
+});

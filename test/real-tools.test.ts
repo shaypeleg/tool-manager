@@ -122,7 +122,7 @@ test('real GET/POST tools execute through discovery with JSON, bearer/API-key/an
   const key = snapshot.tools.find(tool => tool.id === 'external.key')!;
   c.manager.mutate({ action: 'remove', id: key.id, version: key.version, revision: snapshot.revision });
   assert.equal(c.manager.snapshot().endpoints.some(endpoint => endpoint.toolId === key.id), true);
-  await assert.rejects(c.call(key.id), { code: 'approval_unavailable' });
+  await assert.rejects(c.call(key.id), { code: 'denied' });
   c.manager.mutate({ action: 'restore', id: key.id, version: key.version, revision: c.manager.snapshot().revision });
   assert.equal((await c.call(key.id)).ok, true);
 }));
@@ -147,7 +147,7 @@ test('UTCP manual import previews without execution, pins definitions, and maps 
   c.changeManual();
   await assert.rejects(c.manager.registerManual({ ...registration, id: 'billing.changed', revision: c.manager.snapshot().revision }, c.env), error => (error as { status: number }).status === 409);
   c.manager.mutate({ action: 'disable', id: registration.id, version: '1.0', revision: c.manager.snapshot().revision });
-  await assert.rejects(c.call(registration.id), { code: 'approval_unavailable' });
+  await assert.rejects(c.call(registration.id), { code: 'denied' });
   c.manager.mutate({ action: 'enable', id: registration.id, version: '1.0', revision: c.manager.snapshot().revision });
   await c.reconnect();
   await assert.rejects(c.call(registration.id, { invoice_id: 'INV-900', body: {}, dry_run: true }), { code: 'definition_mismatch' });

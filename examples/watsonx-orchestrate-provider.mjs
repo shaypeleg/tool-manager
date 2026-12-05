@@ -2,7 +2,10 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 
 const tokenURL = 'https://account-iam.platform.saas.ibm.com/api/2.0/apikeys/token';
 class WatsonxError extends Error {
-  constructor(code) { super(code); this.name = 'WatsonxError'; this.code = code; }
+  constructor(code, status) {
+    super(code); this.name = 'WatsonxError'; this.code = code;
+    if (Number.isInteger(status) && status >= 400 && status <= 599) this.status = status;
+  }
 }
 function credential(value) {
   if (typeof value !== 'string' || !value || value.trim() !== value || /[\u0000-\u001f\u007f]/u.test(value)) throw new WatsonxError('watsonx_invalid_configuration');
@@ -107,7 +110,7 @@ export function createWatsonxTransport({ instanceURL, apiKey, path }, { fetch: r
       if (!Number.isFinite(refreshAt) || refreshAt <= now()) throw new Error();
       lease.issuedSecrets.add(token);
       return { value: token, expiresAt, refreshAt };
-    } catch { throw new WatsonxError('watsonx_authentication_failed'); }
+    } catch { throw new WatsonxError('watsonx_authentication_failed', response.status); }
   }
   async function token(signal) {
     if (signal.aborted) throw new WatsonxError('watsonx_request_cancelled');
@@ -129,6 +132,7 @@ export function createWatsonxTransport({ instanceURL, apiKey, path }, { fetch: r
       headers.set('Authorization', `Bearer ${selected.value}`);
       const response = await json(input, { ...init, headers }, 60_000, 1_048_576, signal, 'watsonx_model_failed', onEvent);
       if (response.status === 401 && lease.current === selected) lease.current = undefined;
+      if (response.status >= 400) throw new WatsonxError('watsonx_model_failed', response.status);
       if (response.streamed) return;
       if (!response.bytes || containsSecret(response.value, lease.issuedSecrets)) throw new WatsonxError('watsonx_model_failed');
       return new Response(JSON.stringify(response.value), { status: response.status, headers: { 'content-type': 'application/json' } });
@@ -149,6 +153,16 @@ export function createWatsonxOrchestrateModel({ instanceURL, apiKey, modelId }, 
   }
   const transport = createWatsonxTransport({ instanceURL, apiKey, path: '/v1/orchestrate/gateway/model/chat/completions' }, dependencies);
   const provider = createOpenAICompatible({ name: 'watsonx-orchestrate',
-    baseURL: transport.endpoint.slice(0, -'/chat/completions'.length), fetch: transport.fetch });
+    baseURL: transport.endpoint.slice(0, -'/chat/completions'.length), fetch: transport.fetch,
+    // Groq returns reasoning but rejects its replay as reasoning_content. Keep
+    // assistant text and tool-call/result correlation in subsequent requests.
+    ...(modelId.startsWith('groq/') ? { transformRequestBody: body => ({ ...body,
+      messages: body.messages.map(message => {
+        if (message.role !== 'assistant') return message;
+        const { reasoning_content, ...supported } = message;
+        return supported;
+      }),
+    }) } : {}),
+  });
   return provider.chatModel(modelId);
 }

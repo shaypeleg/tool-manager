@@ -10,7 +10,11 @@ The design documentation captures the discussion on December 4, 2026. [Decisions
 
 Run `npm run web` for the browser chat at `http://127.0.0.1:8080`. Configure `TOOL_MANAGER_WATSONX_URL`, `TOOL_MANAGER_WATSONX_API_KEY`, and `TOOL_MANAGER_WATSONX_MODEL` in `.env`. The launcher starts local MCP discovery and HTTPS providers, then runs the client agent with WxO model inference and direct UTCP execution. Use `TOOL_MANAGER_START_SERVICES=0` to attach to existing services. Without model settings the chat remains a labeled local preview.
 
-`npm run start:podman` builds the same browser/client stack in a container. Its discovery and provider state is persisted in `web-state`, with registrations in `tool-registry`. The legacy `--mcp local` flag additionally exposes a separate development service on the host. Native hosted-agent UUIDs are no longer used for browser execution; the older WxO deployment scripts remain available for the standalone discovery demo.
+`npm run start:podman` builds the same browser/client stack in a container. Its discovery and provider state is persisted in `web-state`, with registrations in `tool-registry`. The legacy `--mcp local` flag additionally exposes a separate development service on the host. Native hosted-agent UUIDs are no longer used for browser execution; the WxO deployment scripts also maintain the standalone discovery demo.
+
+`./start-wxo.sh` refreshes the hosted demo, switches the app configuration, and restarts the container. It checks the configured model gateway before deployment, reuses an unchanged MCP package, and publishes a new Live revision of the stable `tool_manager_billing_mcp_demo` agent against the selected toolkit. Once Live references are verified, it atomically updates the agent/toolkit pointers in `.env`. After the running app answers through the configured model, it decommissions the older billing demo agent and unused project MCP toolkits. Resources referenced by any other draft or published agent are retained. A failed deployment or app check prevents cleanup; rerunning the launcher retries it. Deployment state is stored in the ignored `.local/wxo-deployment.json` file.
+
+The browser uses `TOOL_MANAGER_WATSONX_MODEL` for inference, so changing a hosted agent UUID does not repair an unavailable model route. Choose a route advertised by `orchestrate models list --raw`. `/api/status` reports the running model and UTCP execution mode; model connection errors include a safe upstream HTTP status without returning credentials or upstream response bodies.
 
 With Node.js 24.12 or later and OpenSSL installed, run the following commands from the repository root.
 
@@ -28,6 +32,10 @@ The chat's Agent flow pane shows Agent, MCP discovery, and Tool endpoint. Actual
 The browser uses the SDK agent loop with the configured WxO model gateway. MCP exposes `search_tools`, `describe_tool`, and `prepare_tool` for discovery and approved connection metadata. It exposes no execution service. The client validates permissions, reads a UTCP manual when present, and calls the selected HTTPS endpoint directly. Only call metadata enters the flow stream; arguments, result bodies, credentials and thinking content are excluded. Local preview uses an explicitly labeled simulated sequence. Existing JSON clients of `/api/chat` continue to work.
 
 The browser admits only UTCP providers. Legacy MCP execution providers from the original SDK milestone are excluded from this browser flow. Registry changes trigger MCP tool-list notifications, which invalidate cached approvals before the next endpoint dispatch. The client also checks current registration exposure and caller permissions on every execution.
+
+The runtime caches the visible catalog and approved connections separately for each caller, policy context and credential context. Different prompts are ranked against the cached catalog locally. A known tool with fresh approval and provider metadata calls its UTCP endpoint without repeating `search_tools`, `prepare_tool` or a manual fetch. Cache hits do not extend the five-minute freshness limits. MCP notifications and discovery reconnects invalidate catalog/approval caches; the next use refreshes them. Expired metadata must be refreshed successfully before execution.
+
+Cached calls still validate arguments, resolve credentials, check current local enablement and authorize the requested resource on every execution. Disabling or removing a tool blocks its next call immediately after the local registry save, including retained task handles, without waiting for MCP notification delivery. A request already dispatched may finish. Unexpected changes to an approved version remain blocked rather than being adopted automatically.
 
 ## Browser tool manager
 

@@ -10,10 +10,16 @@ export type FailureCode =
 
 export class ToolError extends Error {
   readonly code: FailureCode;
-  constructor(code: FailureCode) {
+  readonly source?: 'model';
+  readonly upstreamStatus?: number;
+  constructor(code: FailureCode, upstream?: { source: 'model'; status?: number }) {
     super(code);
     this.name = 'ToolError';
     this.code = code;
+    if (upstream) {
+      this.source = upstream.source;
+      if (upstream.status !== undefined && Number.isInteger(upstream.status) && upstream.status >= 400 && upstream.status <= 599) this.upstreamStatus = upstream.status;
+    }
   }
 }
 

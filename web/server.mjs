@@ -157,7 +157,8 @@ export async function createWebServer(env = process.env, dependencies) {
         return;
       }
       if (request.method === 'GET' && path === '/healthz') return json(response, 200, { status: 'ok' });
-      if (request.method === 'GET' && path === '/api/status') return json(response, 200, { mode });
+      if (request.method === 'GET' && path === '/api/status') return json(response, 200, { mode,
+        ...(mode === 'watsonx' ? { model: env.TOOL_MANAGER_WATSONX_MODEL ?? null, execution: 'utcp' } : {}) });
       if (request.method === 'GET' && path === '/api/tools/export') {
         response.setHeader('Content-Disposition', 'attachment; filename="tool-manager.json"');
         return json(response, 200, toolManager().exportState());
@@ -232,13 +233,19 @@ export async function createWebServer(env = process.env, dependencies) {
           emit({ type: 'complete', ...result });
           response.end();
         } else json(response, 200, result);
-      } catch {
+      } catch (failure) {
         if (!existing) sessions.delete(id);
         trace.finish(true);
         if (!response.destroyed) {
-          const error = 'The agent could not finish. Check model settings, tool availability and access, then try again.';
-          if (streaming) { emit({ type: 'error', error }); response.end(); }
-          else json(response, 502, { error });
+          const modelFailure = failure?.source === 'model';
+          const status = failure?.upstreamStatus;
+          const error = modelFailure ? status === 525
+            ? 'WxO model gateway returned HTTP 525: its upstream SSL handshake failed. Retry later or configure an available model route.'
+            : `The WxO model connection failed${Number.isInteger(status) ? ` (HTTP ${status})` : ''}. Check the model route, access and Service ID credential.`
+            : 'The agent could not finish. Check model settings, tool availability and access, then try again.';
+          const details = { error, ...(modelFailure ? { code: 'model_unavailable' } : {}) };
+          if (streaming) { emit({ type: 'error', ...details }); response.end(); }
+          else json(response, 502, details);
         }
       } finally {
         activeRequests--;

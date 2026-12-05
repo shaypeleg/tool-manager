@@ -8,6 +8,8 @@ A task callback owns its selected capabilities. The runtime ends the task when t
 
 Connections can outlive a task. Their cache identity includes the caller, exact tool version, and trusted policy and credential context. Reusing a connection requires a new selection in the new task. A cached connection does not authorize a resource request.
 
+The visible candidate catalog is cached under the same caller and security context. Search ranks the complete cached catalog locally; concurrent cold searches share one MCP request. Known connections reuse fresh preparation metadata without another MCP request. Catalog notifications and discovery reconnects invalidate those caches, and cache hits never renew the five-minute approval deadline. Local registration exposure and caller policy are checked even while remote approval remains fresh.
+
 This structure applies Model the Domain. Task lifetime and connection lifetime are different records rather than synchronized flags spread across adapters.
 
 Type System Discipline separates MCP and UTCP configuration into distinct target variants. Boundary Discipline puts catalog parsing and schema validation at the inputs to trusted runtime code.

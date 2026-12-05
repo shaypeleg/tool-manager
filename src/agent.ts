@@ -58,6 +58,12 @@ export async function runAgent(options: { runtime: Runtime; caller: Caller; task
         if (!result.toolCalls.length) return { text: result.text, executions, metrics };
       }
       fail('admission_changed');
-    } catch (error) { throw new ToolError(safeCode(error, 'provider_unavailable')); }
+    } catch (error) {
+      const upstream = error as { code?: unknown; status?: unknown } | undefined;
+      if (upstream?.code === 'watsonx_model_failed' || upstream?.code === 'watsonx_authentication_failed') {
+        throw new ToolError('provider_unavailable', { source: 'model', ...(typeof upstream.status === 'number' ? { status: upstream.status } : {}) });
+      }
+      throw new ToolError(safeCode(error, 'provider_unavailable'));
+    }
   });
 }

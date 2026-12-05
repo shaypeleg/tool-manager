@@ -10,6 +10,13 @@ import type { ApprovedTool, Candidate, Catalog, FailureCode } from './domain.ts'
 import { openMcp } from './network.ts';
 import type { NetworkLimits } from './network.ts';
 
+export function rankCandidates(candidates: readonly Candidate[], query: string): Candidate[] {
+  const terms = query.toLowerCase().split(/\W+/).filter(Boolean);
+  return candidates.map(candidate => ({ candidate,
+    rank: terms.filter(term => `${candidate.id} ${candidate.description}`.toLowerCase().includes(term)).length,
+  })).sort((a, b) => b.rank - a.rank || a.candidate.id.localeCompare(b.candidate.id)).map(({ candidate }) => candidate);
+}
+
 export function createDiscoveryServer(options: { getCatalog: () => Catalog; principal: string; allowPrepare?: boolean;
   isExposed?: (id: string, version: string, catalog: Catalog) => boolean }) {
   const { getCatalog, principal, allowPrepare = true } = options;
@@ -26,10 +33,7 @@ export function createDiscoveryServer(options: { getCatalog: () => Catalog; prin
       let value: unknown;
       if (request.params.name === 'search_tools') {
         const { query } = z.strictObject({ query: z.string().max(2000) }).parse(request.params.arguments);
-        const terms = query.toLowerCase().split(/\W+/).filter(Boolean);
-        value = catalog.tools.filter(tool => tool.status === 'approved' && tool.visibility.includes(principal))
-          .map(tool => ({ tool, rank: terms.filter(term => `${tool.id} ${tool.definition.description}`.toLowerCase().includes(term)).length }))
-          .sort((a, b) => b.rank - a.rank || a.tool.id.localeCompare(b.tool.id)).map(({ tool }) => publicCandidate(tool));
+        value = rankCandidates(catalog.tools.filter(tool => tool.status === 'approved' && tool.visibility.includes(principal)).map(publicCandidate), query);
       } else {
         const { id, version } = z.strictObject({ id: z.string(), version: z.string() }).parse(request.params.arguments);
         if (options.isExposed && !options.isExposed(id, version, catalog)) fail('approval_unavailable');

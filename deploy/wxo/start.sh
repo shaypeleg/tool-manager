@@ -35,10 +35,8 @@ if [[ -z "$profile" ]]; then
   exit 2
 fi
 mode=${mode:-remote}
-hosted_agent=$(node --env-file-if-exists=.env -e 'console.log(process.env.TOOL_MANAGER_WATSONX_MCP_AGENT_ID?.trim() ?? "")')
-if [[ "$mode" == remote && -n "$hosted_agent" ]]; then
-  bash "$root/deploy/wxo/import-mcp.sh" "$profile"
-else
-  bash "$root/deploy/wxo/import.sh" "$profile" --deploy
-fi
-exec sh "$root/scripts/start-podman.sh" --mcp "$mode"
+# A hosted refresh has one managed agent identity. Package revisions get new
+# toolkits; obsolete resources are retired only after the running app is verified.
+bash "$root/deploy/wxo/import-mcp.sh" "$profile"
+sh "$root/scripts/start-podman.sh" --mcp "$mode"
+node --env-file-if-exists=.env "$root/deploy/wxo/lifecycle.mjs" finish

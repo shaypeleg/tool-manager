@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { developmentTemplate } from '../src/developer/config.ts';
 import { startFixture } from './fixture.ts';
 import { alice, fixtureRuntime } from './host.ts';
@@ -13,13 +14,12 @@ const { createRuntimeAgentClient } = await import(new URL('../web/runtime-agent.
 const { createWebServer } = await import(new URL('../web/server.mjs', import.meta.url).href);
 const { readChatStream } = await import(new URL('../web/public/flow.js', import.meta.url).href);
 
-async function withClient(body: (context: any) => Promise<void>) {
+async function withClient(body: (context: any) => Promise<void>, model = scriptedModel('billing.lookup_invoice', '1.2', 'lookup_invoice', { invoice_id: '123' }, '125.50 USD is due.')) {
   const fixture = await startFixture();
   const directory = await mkdtemp(join(tmpdir(), 'utcp-chat-'));
   const config = { ...developmentTemplate(), catalog: fixture.catalog, discoveryUrl: `${fixture.origin}/discovery`, fixturesUrl: fixture.origin };
   const env = { TOOL_MANAGER_REGISTRY_FILE: join(directory, 'registry.json'), TOOL_MANAGER_ALICE_TOKEN: fixture.tokens.alice,
     TOOL_MANAGER_PROVIDER_TOKEN: fixture.tokens.service };
-  const model = scriptedModel('billing.lookup_invoice', '1.2', 'lookup_invoice', { invoice_id: '123' }, '125.50 USD is due.');
   const client = await createRuntimeAgentClient(env, { model, config });
   try { await body({ fixture, client, model, config, env }); }
   finally { await client.close(); await fixture.close(); await rm(directory, { recursive: true, force: true }); }
@@ -93,4 +93,50 @@ test('a direct HTTP registration without a manual does not invent a manual-fetch
     assert.equal(activities.includes('read_manual'), false);
     assert.ok(activities.includes('lookup_invoice'));
   } finally { await runtime.close(); await fixture.close(); }
+});
+
+test('warm browser calls bypass MCP setup and disabling through the Tools API immediately blocks the cached tool', async () => {
+  let step = 0;
+  let script = scriptedModel('billing.lookup_invoice', '1.2', 'lookup_invoice', { invoice_id: '123' }, '125.50 USD is due.');
+  const model = new MockLanguageModelV4({ doGenerate: options => {
+    if (step++ % 3 === 0) script = scriptedModel('billing.lookup_invoice', '1.2', 'lookup_invoice', { invoice_id: '123' }, '125.50 USD is due.');
+    return script.doGenerate(options);
+  } });
+  await withClient(async ({ fixture, client, env }) => {
+    const { server } = await createWebServer({ ...env, TOOL_MANAGER_DEVELOPER_CONFIG: `${env.TOOL_MANAGER_REGISTRY_FILE}.missing` }, { agentClient: client });
+    server.listen(0, '127.0.0.1'); await once(server, 'listening');
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    try {
+      for (const [index, message] of ['How much is due for invoice 123?', 'Check invoice 123 again'].entries()) {
+        const response = await fetch(`${origin}/api/chat`, { method: 'POST', headers: {
+          Origin: origin, 'Content-Type': 'application/json', Accept: 'application/x-ndjson',
+        }, body: JSON.stringify({ message }) });
+        const events: any[] = [];
+        const reply = await readChatStream(response, (event: any) => events.push(event));
+        assert.equal(reply.answer, '125.50 USD is due.');
+        if (index === 1) assert.deepEqual(events.filter(event => event.type === 'flow').map(event => [event.label, event.to, event.status]), [
+          ['lookup_invoice', 'tool', 'running'], ['lookup_invoice', 'tool', 'completed'],
+        ]);
+      }
+      assert.equal(fixture.counts.invoice, 2);
+      assert.equal(fixture.counts.discoverySearches, 1);
+      assert.equal(fixture.counts.discoveryPreparations, 1);
+      assert.equal(fixture.counts.manual, 1);
+      fixture.controls.discoveryOnline = false;
+      const registry = await fetch(`${origin}/api/tools`).then(response => response.json());
+      const disabled = await fetch(`${origin}/api/tools`, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'disable', id: 'billing.lookup_invoice', version: '1.2', revision: registry.revision }) });
+      assert.equal(disabled.status, 200);
+      await disabled.json();
+      const response = await fetch(`${origin}/api/chat`, { method: 'POST', headers: {
+        Origin: origin, 'Content-Type': 'application/json', Accept: 'application/x-ndjson',
+      }, body: JSON.stringify({ message: 'Use invoice lookup for invoice 123 again' }) });
+      const events: any[] = [];
+      await assert.rejects(readChatStream(response, (event: any) => events.push(event)), /agent could not finish/);
+      assert.equal(events.some(event => event.type === 'flow'), false);
+      assert.equal(fixture.counts.invoice, 2);
+      assert.equal(fixture.counts.discoverySearches, 1);
+      assert.equal(fixture.counts.discoveryPreparations, 1);
+    } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
+  }, model);
 });

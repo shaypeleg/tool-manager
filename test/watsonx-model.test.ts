@@ -280,3 +280,45 @@ test('Watsonx portable loader is lazy and accepted by existing model setup', asy
     assert.ok(!result.stderr.includes(key) && !result.stderr.includes(jwt));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+test('Watsonx preserves a safe upstream status through the agent without exposing the upstream body', async () => {
+  const fixture = await startFixture();
+  const runtime = fixtureRuntime(fixture);
+  try {
+    for (const status of [401, 403, 525]) {
+      const model = createModel(config, { fetch: async input => String(input) === authURL ? auth() : new Response(`${key} ${jwt}`, { status }) });
+      await assert.rejects(runAgent({ runtime, caller: alice, taskId: `gateway-${status}`, model, prompt: 'Invoice 123?' }), error => {
+        safe(error);
+        assert.equal((error as any).code, 'provider_unavailable');
+        assert.equal((error as any).source, 'model');
+        assert.equal((error as any).upstreamStatus, status);
+        return true;
+      });
+    }
+  } finally { await runtime.close(); await fixture.close(); }
+});
+
+test('Groq gateway replay omits unsupported reasoning_content while preserving assistant text and tool correlation', async () => {
+  for (const modelId of ['groq/openai/gpt-oss-120b', 'other-provider/reasoning-model']) {
+    const bodies: any[] = [];
+    const model = createModel({ ...config, modelId }, { fetch: async (input, init) => {
+      if (String(input) === authURL) return auth();
+      const body = JSON.parse(String(init?.body)); bodies.push(body);
+      const result = completion('Ready');
+      if (bodies.length === 1) Object.assign(result.choices[0]!, { finish_reason: 'tool_calls', message: {
+        role: 'assistant', content: 'Checking readiness.', reasoning_content: 'synthetic hidden analysis',
+        tool_calls: [{ id: 'probe-call', type: 'function', function: { name: 'probe', arguments: '{}' } }],
+      } });
+      return Response.json(result);
+    } });
+    const messages: any[] = [{ role: 'user', content: 'Check readiness.' }];
+    const tools = { probe: tool({ inputSchema: jsonSchema({ type: 'object', properties: {} }), execute: async () => ({ ready: true }) }) };
+    const first = await generateText({ model, messages, tools, maxRetries: 0 });
+    await generateText({ model, messages: [...messages, ...first.response.messages], tools, maxRetries: 0 });
+    const assistant = bodies[1].messages.find((message: any) => message.role === 'assistant');
+    assert.equal(assistant.content, 'Checking readiness.');
+    assert.equal(assistant.tool_calls[0].id, 'probe-call');
+    assert.equal(bodies[1].messages.find((message: any) => message.role === 'tool').tool_call_id, 'probe-call');
+    assert.equal(assistant.reasoning_content, modelId.startsWith('groq/') ? undefined : 'synthetic hidden analysis');
+  }
+});

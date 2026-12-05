@@ -12,6 +12,7 @@ description='Tool Manager synthetic billing discovery and execution'
 agent=tool_manager_billing_mcp_demo
 
 node --env-file-if-exists=.env deploy/wxo/activate.mjs "$profile"
+node --env-file-if-exists=.env deploy/wxo/lifecycle.mjs check-model
 if ! orchestrate agents list --kind native --verbose | node --env-file-if-exists=.env --input-type=module -e '
   import { readFileSync } from "node:fs";
   const { native } = JSON.parse(readFileSync(0, "utf8"));
@@ -61,4 +62,18 @@ fi
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 sed "s/tool_manager_billing_mcp:/$toolkit:/g" deploy/wxo/billing_mcp_agent.yaml > "$scratch/agent.yaml"
+node --env-file-if-exists=.env --input-type=module - "$scratch/agent.yaml" <<'NODE'
+import { readFileSync, writeFileSync } from 'node:fs';
+const file = process.argv[2];
+const model = process.env.TOOL_MANAGER_WATSONX_MODEL;
+if (!model || !/^[A-Za-z0-9_./:-]+$/.test(model)) throw new Error('Set a valid TOOL_MANAGER_WATSONX_MODEL.');
+writeFileSync(file, readFileSync(file, 'utf8').replace(/^llm: .*$/m, `llm: ${model}`));
+NODE
 orchestrate agents import -f "$scratch/agent.yaml"
+output=$(orchestrate agents deploy --name "$agent" 2>&1) || { printf '%s\n' "$output" >&2; exit 1; }
+printf '%s\n' "$output"
+if [[ "$output" != *"Successfully deployed agent $agent"* ]]; then
+  echo 'WxO did not confirm deployment. Old resources are retained.' >&2
+  exit 1
+fi
+node --env-file-if-exists=.env deploy/wxo/lifecycle.mjs record "$agent" "$toolkit"

@@ -38,7 +38,8 @@ export async function startFixture() {
     bob: `fixture-bob-${randomUUID()}`,
     service: `fixture-service-${randomUUID()}`,
   };
-  const counts = { invoice: 0, policy: 0, policyRequests: 0, policyInitializations: 0, policyMetadataReads: 0, manual: 0 };
+  const counts = { invoice: 0, policy: 0, policyRequests: 0, policyInitializations: 0, policyMetadataReads: 0, manual: 0,
+    discoverySearches: 0, discoveryPreparations: 0 };
   const controls: Controls = { discoveryOnline: true, metadataOnline: true };
   let catalog: Catalog;
   let policyDefinition: Definition;
@@ -84,7 +85,16 @@ export async function startFixture() {
       const path = new URL(request.url ?? '/', 'https://localhost').pathname;
       if (path === '/discovery') {
         if (!controls.discoveryOnline) return json(response, 503, { error: 'unavailable' });
-        return discovery.handle(request, response);
+        let body: unknown;
+        if (request.method === 'POST') {
+          const chunks: Buffer[] = [];
+          for await (const chunk of request) chunks.push(Buffer.from(chunk));
+          body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          const rpc = body as { method?: string; params?: { name?: string } };
+          if (rpc.method === 'tools/call' && rpc.params?.name === 'search_tools') counts.discoverySearches++;
+          if (rpc.method === 'tools/call' && rpc.params?.name === 'prepare_tool') counts.discoveryPreparations++;
+        }
+        return discovery.handle(request, response, body);
       }
       if (path === '/policy') return servePolicy(request, response);
       if (request.method === 'GET' && path.startsWith('/invoices/')) counts.invoice += 1;

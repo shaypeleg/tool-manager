@@ -1,5 +1,5 @@
 import { parseCatalog, validator } from './catalog.ts';
-import { connectDiscovery } from './discovery.ts';
+import { connectDiscovery, rankCandidates } from './discovery.ts';
 import { canonical, deepFreeze, fail, publicCandidate, safeCode, ToolError } from './domain.ts';
 import type { ApprovedTool, Caller, Candidate, FailureCode, JsonObject, SelectedTool, Task, TaskContext } from './domain.ts';
 import { openProvider } from './providers.ts';
@@ -51,8 +51,14 @@ export function createRuntime(options: RuntimeOptions) {
   const mismatches = new Set<string>();
   const knownSecrets = new Set<string>();
   type Discovery = Awaited<ReturnType<typeof connectDiscovery>>;
+  interface CachedCatalog { candidates: readonly Candidate[]; approvedAt: number; generation: number }
+  interface Session {
+    caller: Readonly<Caller>; discovery: Discovery | undefined; opening: Promise<Discovery> | undefined;
+    connections: Map<string, Connection>; generation: number;
+    catalog: CachedCatalog | undefined; searching: Promise<CachedCatalog | undefined> | undefined;
+  }
   const pendingOpens = new Set<Promise<{ close(): Promise<void> }>>();
-  const sessions = new Map<string, { caller: Readonly<Caller>; discovery: Discovery | undefined; opening: Promise<Discovery> | undefined; connections: Map<string, Connection>; generation: number }>();
+  const sessions = new Map<string, Session>();
   let closed = false;
   function assertOpen() { if (closed) fail('task_ended'); }
   function checkRestriction(connection: Connection) {
@@ -91,7 +97,7 @@ export function createRuntime(options: RuntimeOptions) {
     const key = canonical(caller);
     let session = sessions.get(key);
     if (!session) {
-      session = { caller, discovery: undefined, opening: undefined, connections: new Map(), generation: 0 };
+      session = { caller, discovery: undefined, opening: undefined, connections: new Map(), generation: 0, catalog: undefined, searching: undefined };
       sessions.set(key, session);
     }
     if (!session.discovery) {
@@ -104,6 +110,7 @@ export function createRuntime(options: RuntimeOptions) {
         knownSecrets.add(credential);
         const discovery = await trackOpen(connectDiscovery(options.discovery.url, credential, caller.id, options.limits, () => {
           owner.generation++;
+          owner.catalog = undefined;
           for (const connection of owner.connections.values()) connection.approvedAt = -Infinity;
         }));
         owner.discovery = discovery;
@@ -166,13 +173,49 @@ export function createRuntime(options: RuntimeOptions) {
       const task: Task = {
         async search(query) {
           assertActive();
+          if (typeof query !== 'string' || query.length > 2000) fail('invalid_arguments');
           try {
             const session = await discoveryFor(caller);
-            const candidates = await observe(context, 'mcp', 'search_tools', () => session.discovery!.search(query));
-            const allowed: Candidate[] = [];
-            for (const candidate of candidates) if (await permitted(candidate)) { rejectSecrets(candidate); allowed.push(candidate); }
-            assertActive();
-            return deepFreeze(allowed);
+            for (let attempt = 0; attempt < 3; attempt++) {
+              let catalog = session.catalog;
+              if (!catalog || !fresh(catalog.approvedAt)) {
+                session.searching ??= (async () => {
+                  const generation = session.generation;
+                  // search_tools returns the complete visible catalog; ranking stays local.
+                  const candidates = await observe(context, 'mcp', 'search_tools', () => session.discovery!.search(''));
+                  rejectSecrets(candidates);
+                  assertOpen();
+                  if (generation !== session.generation) return undefined;
+                  for (const connection of session.connections.values()) {
+                    const candidate = candidates.find(item => item.id === connection.tool.id && item.version === connection.tool.version);
+                    if (!candidate) connection.approvedAt = -Infinity;
+                    else if (canonical(candidate) !== canonical(publicCandidate(connection.tool))) {
+                      restrict(connection.tool.id, connection.tool.version, 'definition_mismatch', connection);
+                    }
+                  }
+                  const loaded = { candidates: deepFreeze(candidates), approvedAt: now(), generation };
+                  session.catalog = loaded;
+                  return loaded;
+                })();
+                const loading = session.searching;
+                try { catalog = await loading; }
+                finally { if (session.searching === loading) session.searching = undefined; }
+              }
+              assertActive();
+              if (!catalog) continue;
+              const allowed: Candidate[] = [];
+              for (const candidate of rankCandidates(catalog.candidates, query)) {
+                const key = canonical([candidate.id, candidate.version]);
+                const connection = session.connections.get(key);
+                if (!retirements.has(key) && connection?.state.kind !== 'blocked' && await permitted(candidate)) {
+                  rejectSecrets(candidate); allowed.push(candidate);
+                }
+              }
+              assertActive();
+              if (catalog !== session.catalog || catalog.generation !== session.generation || !fresh(catalog.approvedAt)) continue;
+              return deepFreeze(allowed);
+            }
+            return fail('admission_changed');
           } catch (error) { throw new ToolError(safeCode(error, 'approval_unavailable')); }
         },
         async select(id, version) {
@@ -184,31 +227,38 @@ export function createRuntime(options: RuntimeOptions) {
           if (connection?.state.kind === 'blocked') fail(connection.state.code);
           try {
             const generation = session.generation;
-            const prepared = await observe(context, 'mcp', 'prepare_tool', () => session.discovery!.prepare(id, version));
-            if (prepared.principal !== caller.id) fail('unauthorized');
-            const tool = deepFreeze(parseCatalog({ revision: prepared.revision, tools: [prepared.tool] }).tools[0]!);
-            if (!await permitted(publicCandidate(tool))) fail('denied');
-            if (mismatches.has(fingerprint(tool))) fail('definition_mismatch');
-            assertActive();
-            connection = session.connections.get(key);
-            if (connection) checkRestriction(connection);
-            if (!connection) {
-              connection = { tool, state: { kind: 'unverified' }, approvedAt: now(), comparedAt: -Infinity,
-                generation: 0, comparedGeneration: -1, secret: '', provider: undefined, initializing: Promise.resolve() };
-              session.connections.set(key, connection);
-            } else {
-              if (canonical(tool) !== canonical(connection.tool)) fail('definition_mismatch');
-              connection.approvedAt = now();
+            if (connection) {
+              checkRestriction(connection);
+              if (!await permitted(publicCandidate(connection.tool))) fail('denied');
+            }
+            if (!connection || !freshApproval(connection)) {
+              const prepared = await observe(context, 'mcp', 'prepare_tool', () => session.discovery!.prepare(id, version));
+              const approvedAt = now();
+              if (prepared.principal !== caller.id) fail('unauthorized');
+              const tool = deepFreeze(parseCatalog({ revision: prepared.revision, tools: [prepared.tool] }).tools[0]!);
+              if (!await permitted(publicCandidate(tool))) fail('denied');
+              if (mismatches.has(fingerprint(tool))) fail('definition_mismatch');
+              assertActive();
+              connection = session.connections.get(key);
+              if (connection) checkRestriction(connection);
+              if (!connection) {
+                connection = { tool, state: { kind: 'unverified' }, approvedAt, comparedAt: -Infinity,
+                  generation: 0, comparedGeneration: -1, secret: '', provider: undefined, initializing: Promise.resolve() };
+                session.connections.set(key, connection);
+              } else {
+                if (canonical(tool) !== canonical(connection.tool)) fail('definition_mismatch');
+                connection.approvedAt = approvedAt;
+              }
             }
             await ensureCredential(connection);
             if (!freshProvider(connection)) await verify(connection, context);
             if (generation !== session.generation) connection.approvedAt = -Infinity;
-            rejectSecrets(tool.definition);
+            rejectSecrets(connection.tool.definition);
             assertActive();
             checkRestriction(connection);
             selected.set(key, connection);
             const bound = connection;
-            return Object.freeze({ id, version, definition: deepFreeze(structuredClone(tool.definition)),
+            return Object.freeze({ id, version, definition: deepFreeze(structuredClone(connection.tool.definition)),
               call: async (input: unknown) => {
                 assertActive();
                 if (selected.get(key) !== bound) fail('denied');
@@ -231,6 +281,7 @@ export function createRuntime(options: RuntimeOptions) {
                   let authorized = false;
                   try { authorized = await options.authorize(context, bound.tool, args) === true; } catch { fail('denied'); }
                   if (!authorized) fail('denied');
+                  if (!await permitted(publicCandidate(bound.tool))) fail('denied');
                   assertActive();
                   checkRestriction(bound);
                   if (!freshApproval(bound) || !freshProvider(bound) || bound.secret !== secret || bound.provider !== provider || bound.generation !== generation) continue;
@@ -297,6 +348,8 @@ export function createRuntime(options: RuntimeOptions) {
       const key = canonical(caller);
       const old = sessions.get(key);
       if (old) {
+        old.generation++;
+        old.catalog = undefined;
         for (const connection of old.connections.values()) connection.approvedAt = -Infinity;
         await old.discovery?.close().catch(() => {});
         old.discovery = undefined;
@@ -327,7 +380,8 @@ export function createRuntime(options: RuntimeOptions) {
       mismatches.clear();
     },
   };
-  function freshApproval(connection: Connection) { const age = now() - connection.approvedAt; return age >= 0 && age < freshnessMs; }
+  function fresh(approvedAt: number) { const age = now() - approvedAt; return age >= 0 && age < freshnessMs; }
+  function freshApproval(connection: Connection) { return fresh(connection.approvedAt); }
   function freshProvider(connection: Connection) {
     const age = now() - connection.comparedAt;
     return connection.state.kind === 'usable' && age >= 0 && age < freshnessMs && connection.comparedGeneration === connection.generation;
