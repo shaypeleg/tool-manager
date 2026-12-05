@@ -20,7 +20,9 @@ export async function runAgent(options: { runtime: Runtime; caller: Caller; task
     const executions: AgentRun['executions'] = [];
     const messages: ModelMessage[] = [...structuredClone(options.history ?? []), { role: 'user', content: options.prompt }];
     const metrics: AgentRun['metrics'] = { turns: 0, inputTokens: 0, outputTokens: 0, firstResultMs: null };
-    const instructions = `Choose the approved capability that answers the request. Select its exact id and version, then call the ready tool. Reuse unambiguous resource IDs from the conversation; ask for any missing required input. Never invent input values. Report only observed results. Use digits for amounts and day counts. Candidates follow.\n${JSON.stringify(candidates)}`;
+    const instructions = `Choose the approved capability that answers the request. Select its exact id and version, then call the ready tool. Reuse unambiguous resource IDs from the conversation; ask for any missing required input. Never invent input values. Report only observed results. Use digits for amounts and day counts.
+Use plain language in user-facing replies. Never expose internal capability IDs, tool or function names, endpoint paths, or version numbers in replies; use those identifiers only in tool calls. Describe capabilities by what they do, such as "check your account balance" or "view invoice details". Tables are welcome; use friendly capability labels such as "Account balance" and "Invoice details". When asked what you can do, summarize the permitted candidates in plain language without executing an action. Ask for an invoice or customer ID only after the user requests a task that needs it. Do not claim capabilities beyond the permitted candidates.
+Candidates follow.\n${JSON.stringify(candidates)}`;
     try {
       for (let turn = 0; turn < (options.maxTurns ?? 6); turn++) {
         const tools: ToolSet = selected ? {

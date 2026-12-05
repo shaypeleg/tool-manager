@@ -60,6 +60,9 @@ test('web preview serves the chat and flow visualization and prevents cross-orig
   try {
     const page = await fetch(app.origin).then(response => response.text());
     assert.match(page, /Billing assistant/);
+    assert.deepEqual([...page.matchAll(/data-prompt="([^"]+)"/g)].map(match => match[1]), [
+      'What can you do?', 'How much is due on invoice 123?', 'What is the balance for customer 456?',
+    ]);
     assert.match(page, /Flow visualization/);
     assert.doesNotMatch(page, /Placeholder/);
     for (const path of ['/chat-markdown.mjs', '/vendor/markdown-it.mjs', '/flow.js']) {

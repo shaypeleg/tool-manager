@@ -3,9 +3,11 @@ import { once } from 'node:events';
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { parseCatalog } from '../src/catalog.ts';
 import { createToolManager, ToolManagerError } from '../src/tool-manager.ts';
 import { completeNode, launcher, withDevelopment } from './developer-test-utils.ts';
@@ -185,6 +187,8 @@ test('WxO stdio discovery uses a bundled registry and describes a registered end
   const manager = createToolManager(reviewed, file);
   manager.mutate({ action: 'add', endpoint: 'pay_invoice', id: 'billing.make_payment', revision: 0 });
   const client = new Client({ name: 'registry-test', version: '1.0' });
+  let changes = 0;
+  client.setNotificationHandler(ToolListChangedNotificationSchema, () => { changes++; });
   const transport = new StdioClientTransport({ command: process.execPath,
     args: [join(directory, 'scripts/wxo-mcp.ts')],
     env: { PATH: process.env.PATH! }, stderr: 'pipe' });
@@ -193,6 +197,8 @@ test('WxO stdio discovery uses a bundled registry and describes a registered end
     const describe = () => client.callTool({ name: 'describe_tool', arguments: { id: 'billing.make_payment', version: '1.0' } });
     assert.match(JSON.stringify((await describe()).structuredContent), /"invoice_id"/);
     manager.mutate({ action: 'disable', id: 'billing.make_payment', version: '1.0', revision: 1 });
+    for (let attempt = 0; attempt < 100 && changes === 0; attempt++) await delay(20);
+    assert.ok(changes > 0, 'registry changes must notify the connected stdio client');
     assert.equal((await describe()).isError, true);
     const search = await client.callTool({ name: 'search_tools', arguments: { query: '' } });
     assert.doesNotMatch(JSON.stringify(search.structuredContent), /billing.make_payment/);

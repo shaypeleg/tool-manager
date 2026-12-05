@@ -12,6 +12,9 @@ export function strictFetch(endpoint: string, secret: string, limits: NetworkLim
   if (approved.protocol !== 'https:' || approved.username || approved.password || approved.hash
     || authentication?.type !== 'none' && !secret || /[\r\n]/.test(secret)) fail('unsafe_destination');
   return async (input, init) => {
+    const timeout = new AbortController();
+    const deadline = setTimeout(() => timeout.abort(), limits.timeoutMs);
+    deadline.unref();
     try {
       const target = new URL(input instanceof Request ? input.url : input.toString());
       if (target.href !== approved.href) fail('unsafe_destination');
@@ -19,7 +22,7 @@ export function strictFetch(endpoint: string, secret: string, limits: NetworkLim
       new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
       if (authentication?.type === 'api_key') headers.set(authentication.header, secret);
       else if (authentication?.type !== 'none') headers.set('Authorization', `Bearer ${secret}`);
-      const signals = [AbortSignal.timeout(limits.timeoutMs)];
+      const signals = [timeout.signal];
       if (init?.signal) signals.push(init.signal);
       if (input instanceof Request && input.signal) signals.push(input.signal);
       const response = await fetch(input, { ...init, headers, redirect: 'manual', signal: AbortSignal.any(signals) });
@@ -27,8 +30,12 @@ export function strictFetch(endpoint: string, secret: string, limits: NetworkLim
         await response.body?.cancel();
         fail('unsafe_destination');
       }
-      if (!response.body) return response;
+      if (!response.body) { clearTimeout(deadline); return response; }
       const eventStream = allowEventStream && (response.headers.get('content-type')?.startsWith('text/event-stream') ?? false);
+      const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      // GET is the persistent server-notification channel. Its connection still
+      // has a deadline, while its body lives until the caller closes it.
+      if (response.ok && eventStream && method === 'GET') clearTimeout(deadline);
       const declaredSize = Number(response.headers.get('content-length'));
       if (!eventStream && declaredSize > limits.maxResponseBytes) {
         await response.body.cancel();
@@ -41,7 +48,7 @@ export function strictFetch(endpoint: string, secret: string, limits: NetworkLim
         async pull(controller) {
           try {
             const item = await reader.read();
-            if (item.done) { controller.close(); return; }
+            if (item.done) { clearTimeout(deadline); controller.close(); return; }
             for (const byte of item.value) {
               bytes++;
               if (bytes > limits.maxResponseBytes) fail('response_limit');
@@ -52,14 +59,15 @@ export function strictFetch(endpoint: string, secret: string, limits: NetworkLim
             }
             controller.enqueue(item.value);
           } catch (error) {
+            clearTimeout(deadline);
             void reader.cancel().catch(() => {});
             controller.error(new ToolError(safeCode(error, 'provider_unavailable')));
           }
         },
-        cancel: reason => reader.cancel(reason),
+        cancel: reason => { clearTimeout(deadline); return reader.cancel(reason); },
       });
       return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
-    } catch (error) { throw new ToolError(safeCode(error, 'provider_unavailable')); }
+    } catch (error) { clearTimeout(deadline); throw new ToolError(safeCode(error, 'provider_unavailable')); }
   };
 }
 
@@ -74,10 +82,20 @@ export async function openMcp(endpoint: string, secret: string, dirty: () => voi
   const client = new Client({ name: 'tool-server-manager', version: '0.1.0' });
   client.onerror = () => dirty();
   client.onclose = () => dirty();
+  const request = strictFetch(endpoint, secret, limits, true);
+  let listening = false;
   const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
-    fetch: strictFetch(endpoint, secret, limits, true),
-    reconnectionOptions: { initialReconnectionDelay: 100, maxReconnectionDelay: 100,
-      reconnectionDelayGrowFactor: 1, maxRetries: 0 },
+    fetch: async (input, init) => {
+      const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      if (method === 'GET') {
+        // A reopened notification channel may have missed catalog changes.
+        if (listening) dirty();
+        listening = true;
+      }
+      return request(input, init);
+    },
+    reconnectionOptions: { initialReconnectionDelay: 100, maxReconnectionDelay: 1000,
+      reconnectionDelayGrowFactor: 2, maxRetries: 2 },
     requestInit: { redirect: 'manual' },
   });
   try { await client.connect(transport, { timeout: limits.timeoutMs }); }

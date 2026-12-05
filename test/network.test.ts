@@ -43,3 +43,44 @@ test('MCP event streams reject oversized individual frames', async () => {
     await assert.rejects(response.text(), error => error instanceof ToolError && error.code === 'response_limit');
   });
 });
+
+test('MCP notification streams stay open beyond the request timeout and remain cancellable', async () => {
+  const notification = 'data: {"jsonrpc":"2.0","method":"notifications/tools/list_changed"}\n\n';
+  await withResponse(response => {
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.write(': connected\n\n');
+    const timer = setTimeout(() => response.write(notification), 400);
+    response.once('close', () => clearTimeout(timer));
+  }, async url => {
+    const controller = new AbortController();
+    const response = await strictFetch(url, 'synthetic-secret', { timeoutMs: 200, maxResponseBytes: 1024 }, true)(url,
+      { method: 'GET', signal: controller.signal });
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let received = '';
+    while (!received.includes(notification)) {
+      const part = await reader.read();
+      assert.equal(part.done, false);
+      received += decoder.decode(part.value);
+    }
+    controller.abort();
+    await assert.rejects(reader.read(), error => error instanceof ToolError && error.code === 'provider_unavailable');
+  });
+});
+
+test('SSE tool responses and JSON bodies retain their request deadlines', async () => {
+  for (const contentType of ['text/event-stream', 'application/json']) await withResponse(response => {
+    response.writeHead(200, { 'content-type': contentType });
+    response.flushHeaders();
+  }, async url => {
+    const response = await strictFetch(url, 'synthetic-secret', { timeoutMs: 200, maxResponseBytes: 1024 }, true)(url, { method: 'POST' });
+    await assert.rejects(response.text(), error => error instanceof ToolError && error.code === 'provider_unavailable');
+  });
+});
+
+test('opening an MCP notification stream still has a connection deadline', async () => {
+  await withResponse(() => {}, async url => {
+    await assert.rejects(strictFetch(url, 'synthetic-secret', { timeoutMs: 200, maxResponseBytes: 1024 }, true)(url, { method: 'GET' }),
+      error => error instanceof ToolError && error.code === 'provider_unavailable');
+  });
+});

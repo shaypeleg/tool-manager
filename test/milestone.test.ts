@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { runAgent } from '../src/agent.ts';
 import { parseCatalog } from '../src/catalog.ts';
 import { connectDiscovery } from '../src/discovery.ts';
@@ -393,6 +394,29 @@ test('simultaneous selections share restriction state when retirement is learned
       await assert.rejects(first.call({ invoice_id: '123' }), errorCode('retired'));
       await assert.rejects(second.call({ invoice_id: '123' }), errorCode('retired'));
     });
+    assert.equal(fixture.counts.invoice, 0);
+  } finally { await runtime.close(); }
+}));
+
+test('capability help instructs the model to use plain language without executing billing actions', async () => withFixture(async fixture => {
+  const runtime = fixtureRuntime(fixture);
+  const answer = 'I can help you check your account balance and view invoice details.';
+  const model = new MockLanguageModelV4({ doGenerate: {
+    content: [{ type: 'text', text: answer }], finishReason: { unified: 'stop', raw: undefined },
+    usage: {
+      inputTokens: { total: undefined, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
+      outputTokens: { total: undefined, text: undefined, reasoning: undefined },
+    }, warnings: [],
+  } });
+  try {
+    const result = await runAgent({ runtime, caller: alice, taskId: 'capability-help', model, prompt: 'What can you do?' });
+    assert.equal(result.text, answer);
+    assert.deepEqual(result.executions, []);
+    const instructions = model.doGenerateCalls[0]!.prompt.find(message => message.role === 'system');
+    assert.ok(instructions);
+    assert.match(instructions.content, /Never expose internal capability IDs, tool or function names, endpoint paths, or version numbers in replies/);
+    assert.match(instructions.content, /Tables are welcome; use friendly capability labels/);
+    assert.match(instructions.content, /When asked what you can do, summarize the permitted candidates in plain language without executing an action/);
     assert.equal(fixture.counts.invoice, 0);
   } finally { await runtime.close(); }
 }));
