@@ -14,6 +14,12 @@ Run `npm run web` for the browser chat at `http://127.0.0.1:8080`. Configure `TO
 
 `./start-wxo.sh` refreshes the hosted demo, switches the app configuration, and restarts the container. It checks the configured model gateway before deployment, reuses an unchanged MCP package, and publishes a new Live revision of the stable `tool_manager_billing_mcp_demo` agent against the selected toolkit. Once Live references are verified, it atomically updates the agent/toolkit pointers in `.env`. After the running app answers through the configured model, it decommissions the older billing demo agent and unused project MCP toolkits. Resources referenced by any other draft or published agent are retained. A failed deployment or app check prevents cleanup; rerunning the launcher retries it. Deployment state is stored in the ignored `.local/wxo-deployment.json` file.
 
+Toolkit reuse requires all three discovery tools to be registered under the expected toolkit. If IBM reports background provisioning, the launcher waits and retries for about three minutes, plus API request time. A toolkit left empty by a failed package upload resumes that same upload; registered toolkits are never overwritten. Agent import and deployment stay blocked until readiness is confirmed.
+
+By default, local containers keep running in the background after the launcher exits. Use `./stop-wxo.sh` to stop them. For a terminal session, run `./start-wxo.sh --foreground` (optionally with `--mcp local`); it follows the local service logs and stops the local containers when you press Ctrl+C. Saved data and the hosted WxO deployment are preserved in either case.
+
+The stop script lists existing project containers first, so it also works when the optional local MCP container was never created or the project has already been stopped.
+
 The browser uses `TOOL_MANAGER_WATSONX_MODEL` for inference, so changing a hosted agent UUID does not repair an unavailable model route. Choose a route advertised by `orchestrate models list --raw`. `/api/status` reports the running model and UTCP execution mode; model connection errors include a safe upstream HTTP status without returning credentials or upstream response bodies.
 
 With Node.js 24.12 or later and OpenSSL installed, run the following commands from the repository root.

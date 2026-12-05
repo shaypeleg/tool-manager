@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-const { planCleanup, verifyActive, recordDeployment, finishDeployment } = await import(new URL('../deploy/wxo/lifecycle.mjs', import.meta.url).href);
+const { planCleanup, verifyActive, recordDeployment, finishDeployment, prepareToolkit } = await import(new URL('../deploy/wxo/lifecycle.mjs', import.meta.url).href);
 const model = 'groq/openai/gpt-oss-120b';
 const active = { agent: 'tool_manager_billing_mcp_demo', toolkit: 'tool_manager_billing_mcp_aaaaaaaaaaaaaaaa', model };
 function fixture() {
@@ -106,3 +106,80 @@ test('custom published environments and duplicate env pointers are protected', a
   await assert.rejects(recordDeployment(active, { inventory: async () => fixture(), envFile, stateFile }), /Duplicate deployment pointers/);
   assert.equal(await readFile(envFile, 'utf8'), original);
 }));
+
+function toolkitSnapshot() {
+  return { toolkit: { id: 'project-toolkit', name: active.toolkit, description: 'Tool Manager synthetic billing discovery and execution', tools: ['s1', 'd1', 'p1'] },
+    tools: [{ id: 's1', name: `${active.toolkit}:search_tools` }, { id: 'd1', name: `${active.toolkit}:describe_tool` }, { id: 'p1', name: `${active.toolkit}:prepare_tool` }] };
+}
+function toolkitDependencies() {
+  let data = toolkitSnapshot();
+  const actions: string[] = [];
+  return {
+    get data() { return data; }, set data(value) { data = value; }, actions,
+    inspect: async () => structuredClone(data),
+    pause: async (ms: number) => { assert.equal(ms, 20_000); actions.push('wait'); },
+    report: () => {},
+    action: async (_command: string, args: string[]) => { actions.push(args.slice(0, 2).join(' ')); data = toolkitSnapshot(); },
+    upload: async () => { actions.push('upload'); data = toolkitSnapshot(); },
+  };
+}
+
+test('toolkit reuse requires all three exact registered tool names and matching toolkit references', async () => {
+  const dependencies = toolkitDependencies();
+  await prepareToolkit('/fixture/bundle', active.toolkit, dependencies);
+  assert.equal(dependencies.actions.length, 0);
+  dependencies.data.tools[0]!.name = 'another-toolkit:search_tools';
+  await assert.rejects(prepareToolkit('/fixture/bundle', active.toolkit, dependencies), /not ready/);
+  assert.equal(dependencies.actions.filter(action => action === 'wait').length, 9);
+  assert.equal(dependencies.actions.includes('upload'), false, 'registered toolkits must not be overwritten');
+});
+
+test('a toolkit left empty by a failed package upload is resumed before agent import can continue', async () => {
+  const dependencies = toolkitDependencies();
+  dependencies.data.toolkit.tools = []; dependencies.data.tools = [];
+  await prepareToolkit('/fixture/bundle', active.toolkit, dependencies);
+  assert.deepEqual(dependencies.actions, ['upload', 'wait']);
+});
+
+test('WxO background provisioning failures are retried against the same toolkit without deleting it', async () => {
+  const dependencies = toolkitDependencies();
+  let created = false; let uploaded = false;
+  await prepareToolkit('/fixture/bundle', active.toolkit, { ...dependencies,
+    inspect: async () => !created ? { toolkit: null, tools: [] } : !uploaded
+      ? { toolkit: { ...toolkitSnapshot().toolkit, tools: [] }, tools: [] } : toolkitSnapshot(),
+    action: async (_command: string, args: string[]) => {
+      assert.deepEqual(args.slice(0, 2), ['toolkits', 'add']);
+      assert.equal(args[args.indexOf('--name') + 1], active.toolkit);
+      created = true;
+      throw Object.assign(new Error('upload failed'), { stderr: '424 We are configuring your tool in the background' });
+    },
+    upload: async () => { uploaded = true; },
+  });
+  assert.equal(created && uploaded, true);
+  assert.deepEqual(dependencies.actions, ['wait', 'wait']);
+});
+
+test('resumed uploads retry the adapter provisioning status and fail clearly after the bounded wait', async () => {
+  const dependencies = toolkitDependencies();
+  dependencies.data.toolkit.tools = []; dependencies.data.tools = [];
+  let uploads = 0;
+  await assert.rejects(prepareToolkit('/fixture/bundle', active.toolkit, { ...dependencies, upload: async () => {
+    uploads++; throw Object.assign(new Error('pending'), { status: 75 });
+  } }), /not ready.*Retry/);
+  assert.equal(uploads, 9);
+  assert.equal(dependencies.actions.filter(action => action === 'wait').length, 9);
+});
+
+test('toolkit readiness fails closed on foreign metadata, mismatched IDs and ordinary import failures', async () => {
+  const foreign = toolkitDependencies(); foreign.data.toolkit.description = 'Another project';
+  await assert.rejects(prepareToolkit('/fixture/bundle', active.toolkit, foreign), /does not match/);
+  assert.deepEqual(foreign.actions, []);
+  const mismatched = toolkitDependencies(); mismatched.data.tools[0]!.id = 'wrong-tool-id';
+  await assert.rejects(prepareToolkit('/fixture/bundle', active.toolkit, mismatched), /not ready/);
+  const failure = new Error('permission denied');
+  const dependencies = toolkitDependencies();
+  await assert.rejects(prepareToolkit('/fixture/bundle', active.toolkit, { ...dependencies,
+    inspect: async () => ({ toolkit: null, tools: [] }), action: async () => { throw failure; },
+  }), error => error === failure);
+  assert.deepEqual(dependencies.actions, []);
+});

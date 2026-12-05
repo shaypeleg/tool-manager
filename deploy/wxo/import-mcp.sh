@@ -8,7 +8,6 @@ if [[ $# -gt 1 || -z "$profile" || "$profile" == -* ]]; then
   echo 'Usage: bash deploy/wxo/import-mcp.sh [ADK_ENVIRONMENT]' >&2
   exit 2
 fi
-description='Tool Manager synthetic billing discovery and execution'
 agent=tool_manager_billing_mcp_demo
 
 node --env-file-if-exists=.env deploy/wxo/activate.mjs "$profile"
@@ -42,23 +41,7 @@ digest=$(node --input-type=module -e '
 ' "$bundle")
 toolkit=tool_manager_billing_mcp_$digest
 
-existing=$(orchestrate toolkits list --verbose | node --input-type=module -e '
-  import { readFileSync } from "node:fs";
-  const [name, description] = process.argv.slice(1);
-  const matches = JSON.parse(readFileSync(0, "utf8")).filter(toolkit => toolkit.name === name);
-  if (matches.length > 1 || (matches.length === 1 && (matches[0].description !== description || !matches[0].id))) {
-    console.error("The existing WxO toolkit does not match the project toolkit.");
-    process.exitCode = 1;
-  } else if (matches.length === 1) console.log("yes");
-' "$toolkit" "$description")
-
-if [[ "$existing" == yes ]]; then
-  printf 'Reusing WxO toolkit %s.\n' "$toolkit"
-else
-  orchestrate toolkits add --kind mcp --name "$toolkit" --description "$description" \
-    --package-root "$bundle" --language node --command '["node", "scripts/wxo-mcp.js"]' \
-    --tools 'search_tools,describe_tool,prepare_tool'
-fi
+node --env-file-if-exists=.env deploy/wxo/lifecycle.mjs prepare-toolkit "$bundle" "$toolkit"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 sed "s/tool_manager_billing_mcp:/$toolkit:/g" deploy/wxo/billing_mcp_agent.yaml > "$scratch/agent.yaml"

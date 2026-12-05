@@ -82,6 +82,53 @@ export function inventory(env = process.env) {
     return data;
   });
 }
+export async function prepareToolkit(bundle, name, dependencies = {}) {
+  if (!/^tool_manager_billing_mcp_[a-f0-9]{16}$/.test(name)) throw new Error('Invalid project toolkit name.');
+  const action = dependencies.action ?? ((command, args) => run(command, args));
+  const pause = dependencies.pause ?? delay;
+  const report = dependencies.report ?? (message => console.log(message));
+  const adk = dependencies.adk ?? (async (command, ...args) => {
+    const executable = run('which', ['orchestrate']).trim();
+    const script = await readFile(executable, 'utf8');
+    const interpreter = script.split('\n')[0].replace(/^#!/, '').trim().split(/\s+/);
+    if (!interpreter[0]?.startsWith('/')) throw new Error('Could not locate the ADK Python interpreter.');
+    return run(interpreter[0], [...interpreter.slice(1), join(root, 'deploy/wxo/toolkit.py'), command, name, ...args]);
+  });
+  const inspect = dependencies.inspect ?? (async () => JSON.parse(await adk('inspect')));
+  const upload = dependencies.upload ?? (() => adk('upload', bundle));
+  const expected = ['describe_tool', 'prepare_tool', 'search_tools'].map(tool => `${name}:${tool}`).sort();
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const data = await inspect();
+    const toolkit = data?.toolkit;
+    if (!data || !Array.isArray(data.tools) || toolkit && (toolkit.name !== name || !toolkit.id
+      || toolkit.description !== 'Tool Manager synthetic billing discovery and execution' || !Array.isArray(toolkit.tools))) {
+      throw new Error('The existing WxO toolkit does not match the project toolkit.');
+    }
+    if (toolkit && same(ids(toolkit.tools), data.tools.map(tool => tool.id).sort())
+      && same(data.tools.map(tool => tool.name).sort(), expected)) {
+      report(`WxO toolkit ${name} is ready with all 3 registered tools.`);
+      return;
+    }
+    if (attempt === 9) break;
+    try {
+      if (!toolkit) {
+        await action('orchestrate', ['toolkits', 'add', '--kind', 'mcp', '--name', name,
+          '--description', 'Tool Manager synthetic billing discovery and execution', '--package-root', bundle,
+          '--language', 'node', '--command', '["node", "scripts/wxo-mcp.js"]', '--tools', 'search_tools,describe_tool,prepare_tool']);
+      } else if (toolkit.tools.length === 0) {
+        report(`Resuming incomplete WxO toolkit upload for ${name}.`);
+        await upload();
+      }
+    } catch (error) {
+      const detail = `${error.stderr ?? ''}${error.stdout ?? ''}`;
+      if (error.status !== 75 && !detail.includes('We are configuring your tool in the background')) throw error;
+      report('WxO is configuring the MCP runtime in the background; waiting before retrying.');
+    }
+    report(`Waiting 20 seconds for WxO toolkit readiness (${attempt + 1}/10).`);
+    await pause(20_000);
+  }
+  throw new Error('WxO toolkit is not ready: all 3 discovery tools must be registered. Retry ./start-wxo.sh after provisioning completes. Existing resources retained.');
+}
 export async function checkModel(env = process.env) {
   const model = createWatsonxOrchestrateModel({ instanceURL: env.TOOL_MANAGER_WATSONX_URL, apiKey: env.TOOL_MANAGER_WATSONX_API_KEY,
     modelId: env.TOOL_MANAGER_WATSONX_MODEL });
@@ -179,13 +226,14 @@ export async function finishDeployment(dependencies = {}) {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === 'check-model') { await checkModel(); console.log('WxO model connection verified.'); }
+  else if (command === 'prepare-toolkit' && args.length === 2) await prepareToolkit(args[0], args[1]);
   else if (command === 'record' && args.length === 2) {
     await recordDeployment({ agent: args[0], toolkit: args[1], model: process.env.TOOL_MANAGER_WATSONX_MODEL });
     console.log('Replacement verified in Live. Old resources retained until app cutover passes.');
   } else if (command === 'finish') {
     const removed = await finishDeployment();
     console.log(`WxO cutover verified. Decommissioned ${removed.length} unused project resources${removed.length ? ': ' + removed.join(', ') : '.'}`);
-  } else throw new Error('Usage: lifecycle.mjs check-model | record AGENT TOOLKIT | finish');
+  } else throw new Error('Usage: lifecycle.mjs check-model | prepare-toolkit BUNDLE TOOLKIT | record AGENT TOOLKIT | finish');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { await main(); }
