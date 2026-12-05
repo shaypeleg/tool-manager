@@ -1,11 +1,13 @@
 import { readFile } from 'node:fs/promises';
+import { watchFile, unwatchFile } from 'node:fs';
 import { createServer } from 'node:https';
 import { createSecureContext } from 'node:tls';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { createDiscoveryHandler } from '../discovery.ts';
 import { createBillingDefinitions, createPolicyHandler, invoiceResult } from './providers.ts';
-import { additionalBillingResult, additionalBillingTools } from './billing.ts';
+import { additionalBillingResult, additionalBillingTools, optionalUtcpTools } from './billing.ts';
+import { createToolManager, registryFile } from '../tool-manager.ts';
 import { DeveloperError, discoveryPrincipals, resolveSecret } from './config.ts';
 import type { DeveloperConfig, ServiceRole } from './config.ts';
 
@@ -66,7 +68,12 @@ export async function startDeveloperService(role: ServiceRole, config: Developer
   const listener = config.listeners[role];
   const { principals, providerToken, cert, key } = await serviceInputs(role, config, env);
   const definitions = createBillingDefinitions(config.fixturesUrl);
-  const discovery = role === 'discovery' ? createDiscoveryHandler({ getCatalog: () => config.catalog, principals: principals! }) : undefined;
+  const manager = role === 'discovery' && config.catalog.tools.some(tool => tool.target.protocol === 'utcp')
+    ? createToolManager(config.catalog, registryFile({ ...process.env, ...env })) : undefined;
+  const discovery = role === 'discovery' ? createDiscoveryHandler({ getCatalog: () => manager?.catalog() ?? config.catalog, principals: principals!,
+    ...(manager ? { isExposed: manager.isExposed } : {}) }) : undefined;
+  const registry = registryFile({ ...process.env, ...env });
+  const changed = () => { void discovery?.notifyChange(); };
   const policy = role === 'fixtures' ? createPolicyHandler({ tokens: () => [providerToken!], definition: () => definitions.policyDefinition,
     additionalTools: () => additionalBillingTools.filter(tool => !tool.path).map(tool => tool.definition),
     executeTool: additionalBillingResult }) : undefined;
@@ -99,14 +106,14 @@ export async function startDeveloperService(role: ServiceRole, config: Developer
         else await policy!.handle(request, response, body);
         return;
       }
-      const extra = additionalBillingTools.filter(tool => tool.path).map(tool => ({ ...tool,
+      const extra = [...additionalBillingTools, ...optionalUtcpTools].filter(tool => tool.path).map(tool => ({ ...tool,
         match: path.match(new RegExp(`^${tool.path!.replace(/\{[^}]+\}/g, '([^/]+)')}$`)) })).find(tool => tool.match);
       if (role !== 'fixtures' || path !== '/manual' && !/^\/invoices\/[^/]+$/.test(path) && !extra) { json(response, 404, { error: 'not_found' }); request.resume(); return; }
       if (request.method !== 'GET') { json(response, 405, { error: 'method_not_allowed' }); request.resume(); return; }
       if (request.headers.authorization !== `Bearer ${providerToken}`) { json(response, 401, { error: 'unauthorized' }); request.resume(); return; }
       if (extra) {
-        const key = extra.path!.match(/\{([^}]+)\}/)![1]!;
-        const result = additionalBillingResult(extra.definition.name, { [key]: decodeURIComponent(extra.match![1]!) });
+        const key = extra.path!.match(/\{([^}]+)\}/)?.[1];
+        const result = additionalBillingResult(extra.definition.name, key ? { [key]: decodeURIComponent(extra.match![1]!) } : {});
         json(response, result ? 200 : 404, result ?? { error: 'not_found' });
         request.resume(); return;
       }
@@ -135,8 +142,10 @@ export async function startDeveloperService(role: ServiceRole, config: Developer
     throw new DeveloperError('service_start_failed');
   }
   developerEvent('service_ready', { role, port: listener.port });
+  if (discovery && manager) watchFile(registry, { interval: 250, persistent: false }, changed);
   return {
     async close() {
+      if (discovery && manager) unwatchFile(registry, changed);
       closing ??= (async () => {
         accepting = false;
         developerEvent('service_stopping', { role });

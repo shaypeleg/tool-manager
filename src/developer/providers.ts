@@ -5,7 +5,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js';
 import type { Definition, JsonObject, JsonSchema } from '../domain.ts';
 import { validator } from '../catalog.ts';
-import { additionalBillingTools } from './billing.ts';
+import { additionalBillingTools, optionalUtcpTools } from './billing.ts';
 
 export interface BillingManual {
   manual_version: string;
@@ -26,7 +26,7 @@ export function createBillingDefinitions(origin: string): { invoiceManual: Billi
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       outputSchema: { type: 'object', properties: { dispute_days: { type: 'integer' } }, required: ['dispute_days'], additionalProperties: false } },
   };
-  for (const { definition, path } of additionalBillingTools) {
+  for (const { definition, path } of [...additionalBillingTools, ...optionalUtcpTools]) {
     if (path) definitions.invoiceManual.tools.push({ name: definition.name, description: definition.description,
       inputs: definition.inputSchema, outputs: definition.outputSchema,
       tool_call_template: { call_template_type: 'http', http_method: 'GET', url: `${origin}${path}` } });

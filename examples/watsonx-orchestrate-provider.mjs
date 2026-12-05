@@ -37,25 +37,55 @@ export function createWatsonxTransport({ instanceURL, apiKey, path }, { fetch: r
   } catch { throw new WatsonxError('watsonx_invalid_configuration'); }
   const lease = { current: undefined, pending: undefined, issuedSecrets: new Set([apiKey]) };
 
-  async function json(input, init, timeoutMs, maximum, signal, code) {
+  async function json(input, init, timeoutMs, maximum, signal, code, onEvent) {
     const bound = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
     try {
       const response = await waitFor(Promise.resolve().then(() => request(input, { ...init, redirect: 'manual', signal: bound })), bound);
       if (response.status >= 300 && response.status < 400) { void response.body?.cancel().catch(() => {}); throw new Error(); }
       if (!response.ok) { void response.body?.cancel().catch(() => {}); return { status: response.status }; }
-      if (!response.headers.get('content-type')?.toLowerCase().startsWith('application/json') || Number(response.headers.get('content-length')) > maximum || !response.body) {
+      const streaming = onEvent && response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream');
+      if ((!streaming && !response.headers.get('content-type')?.toLowerCase().startsWith('application/json')) || Number(response.headers.get('content-length')) > maximum || !response.body) {
         void response.body?.cancel().catch(() => {}); throw new Error();
       }
       const reader = response.body.getReader();
       const chunks = [];
       let length = 0;
+      const decoder = new TextDecoder();
+      let pending = '';
+      let eventName = '';
+      let data = [];
+      const line = async value => {
+        if (!value) {
+          if (data.length && data.join('\n') !== '[DONE]') {
+            const event = JSON.parse(data.join('\n'));
+            if (containsSecret(event, lease.issuedSecrets)) throw new Error();
+            await onEvent(event, eventName);
+          }
+          eventName = ''; data = [];
+        } else if (value.startsWith('event:')) eventName = value.slice(6).trim();
+        else if (value.startsWith('data:')) data.push(value.slice(5).replace(/^ /, ''));
+      };
       try {
         while (true) {
           const item = await waitFor(reader.read(), bound);
           if (item.done) break;
           length += item.value.byteLength;
           if (length > maximum) throw new Error();
-          chunks.push(item.value);
+          if (streaming) {
+            pending += decoder.decode(item.value, { stream: true });
+            // Retain a trailing CR so CRLF split across chunks remains one newline.
+            let match;
+            while ((match = /\r\n|\n|\r(?!$)/.exec(pending))) {
+              await line(pending.slice(0, match.index));
+              pending = pending.slice(match.index + match[0].length);
+            }
+          } else chunks.push(item.value);
+        }
+        if (streaming) {
+          pending += decoder.decode();
+          if (pending) await line(pending.replace(/\r$/, ''));
+          await line('');
+          return { status: response.status, streamed: true };
         }
         const bytes = Buffer.concat(chunks);
         const value = JSON.parse(bytes.toString('utf8'));
@@ -85,24 +115,30 @@ export function createWatsonxTransport({ instanceURL, apiKey, path }, { fetch: r
     lease.pending ??= renew().then(value => { lease.current = value; return value; }).finally(() => { lease.pending = undefined; });
     return waitFor(lease.pending, signal);
   }
+  async function authenticatedRequest(input, init, onEvent) {
+    try {
+      const original = input instanceof Request ? input : undefined;
+      const target = new URL(original?.url ?? input.toString());
+      if (target.href !== endpoint || (init?.method ?? original?.method ?? 'GET').toUpperCase() !== 'POST') throw new WatsonxError('watsonx_unsafe_destination');
+      const signal = AbortSignal.any([AbortSignal.timeout(60_000), ...[init?.signal, original?.signal].filter(Boolean)]);
+      const selected = await token(signal);
+      if (now() >= selected.expiresAt) throw new WatsonxError('watsonx_authentication_failed');
+      const headers = new Headers(original?.headers);
+      new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+      headers.delete('X-API-Key');
+      headers.set('Authorization', `Bearer ${selected.value}`);
+      const response = await json(input, { ...init, headers }, 60_000, 1_048_576, signal, 'watsonx_model_failed', onEvent);
+      if (response.status === 401 && lease.current === selected) lease.current = undefined;
+      if (response.streamed) return;
+      if (!response.bytes || containsSecret(response.value, lease.issuedSecrets)) throw new WatsonxError('watsonx_model_failed');
+      return new Response(JSON.stringify(response.value), { status: response.status, headers: { 'content-type': 'application/json' } });
+    } catch (error) { throw error instanceof WatsonxError ? error : new WatsonxError('watsonx_model_failed'); }
+  }
   return { endpoint,
-    fetch: async (input, init) => {
-      try {
-        const original = input instanceof Request ? input : undefined;
-        const target = new URL(original?.url ?? input.toString());
-        if (target.href !== endpoint || (init?.method ?? original?.method ?? 'GET').toUpperCase() !== 'POST') throw new WatsonxError('watsonx_unsafe_destination');
-        const signal = AbortSignal.any([AbortSignal.timeout(60_000), ...[init?.signal, original?.signal].filter(Boolean)]);
-        const selected = await token(signal);
-        if (now() >= selected.expiresAt) throw new WatsonxError('watsonx_authentication_failed');
-        const headers = new Headers(original?.headers);
-        new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
-        headers.delete('X-API-Key');
-        headers.set('Authorization', `Bearer ${selected.value}`);
-        const response = await json(input, { ...init, headers }, 60_000, 1_048_576, signal, 'watsonx_model_failed');
-        if (response.status === 401 && lease.current === selected) lease.current = undefined;
-        if (!response.bytes || containsSecret(response.value, lease.issuedSecrets)) throw new WatsonxError('watsonx_model_failed');
-        return new Response(JSON.stringify(response.value), { status: response.status, headers: { 'content-type': 'application/json' } });
-      } catch (error) { throw error instanceof WatsonxError ? error : new WatsonxError('watsonx_model_failed'); }
+    fetch: (input, init) => authenticatedRequest(input, init),
+    stream: (input, init, onEvent) => authenticatedRequest(input, init, onEvent),
+    assertSafe(value) {
+      if (containsSecret(value, lease.issuedSecrets)) throw new WatsonxError('watsonx_model_failed');
     },
   };
 }

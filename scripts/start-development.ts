@@ -126,7 +126,7 @@ async function start(selected: StartOptions): Promise<number> {
     const discoveryEnvironment = Object.fromEntries(config.callers.map(profile => [profile.discoveryCredential.env, resolveSecret(profile.discoveryCredential, serviceEnvironment)]));
     const fixturesEnvironment = { [config.providerCredential.env]: resolveSecret(config.providerCredential, serviceEnvironment) };
     const modelEnvironment = selected.model.kind === 'scripted' ? {} : await optionalEnvironment('.env'); active();
-    const agentEnvironment: NodeJS.ProcessEnv = { ...modelEnvironment, ...process.env };
+    const agentEnvironment: NodeJS.ProcessEnv = { ...await optionalEnvironment('.env.tools'), ...modelEnvironment, ...process.env };
     for (const profile of config.callers) delete agentEnvironment[profile.discoveryCredential.env];
     delete agentEnvironment[config.providerCredential.env];
     Object.assign(agentEnvironment, fixturesEnvironment, { [caller.discoveryCredential.env]: resolveSecret(caller.discoveryCredential, serviceEnvironment) });

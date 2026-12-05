@@ -11,6 +11,8 @@
 /.local/
 /start-wxo.sh
 /deploy/wxo/__pycache__/
+/.impeccable/review/
+/.impeccable/hook.cache.json
 *.key
 *.pem
 *.p12

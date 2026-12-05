@@ -51,6 +51,6 @@ else
     exit 1
   fi
   podman compose up --build --force-recreate --detach web
-  echo 'Remote mode: the browser uses the configured WxO agent and its tools.'
+  echo 'WxO model inference with client-side MCP discovery and direct UTCP execution.'
 fi
 echo "Open http://127.0.0.1:${TOOL_MANAGER_WEB_PORT:-8080}/ for Tool Manager chat."

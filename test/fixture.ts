@@ -133,6 +133,7 @@ export async function startFixture() {
   return {
     origin, catalog, tokens, counts, controls, policyDefinition, invoiceManual,
     notifyPolicyChange: () => policy.notifyChange(),
+    notifyDiscoveryChange: () => discovery.notifyChange(),
     async close() {
       await discovery.close();
       await policy.close();

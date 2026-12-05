@@ -28,17 +28,23 @@ export interface Definition {
   inputSchema: JsonSchema;
   outputSchema: JsonSchema;
 }
+export type HttpAuthentication = { type: 'none' } | { type: 'bearer'; env: string } | { type: 'api_key'; env: string; header: string };
+export interface HttpCallTemplate {
+  name?: string | undefined;
+  call_template_type: 'http'; http_method: 'GET' | 'POST'; url: string;
+  content_type?: 'application/json' | undefined; body_field?: string | undefined; header_fields?: string[] | undefined;
+  headers?: Record<string, string> | undefined;
+  auth?: { auth_type: 'api_key'; api_key: string; var_name: string; location: 'header' } | undefined;
+}
 export type Target =
   | { protocol: 'mcp'; endpoint: string }
-  | { protocol: 'utcp'; manual: string; callTemplate: {
-      call_template_type: 'http'; http_method: 'GET'; url: string;
-    } };
+  | { protocol: 'utcp'; manual?: string | undefined; manualAuthentication?: HttpAuthentication | undefined; callTemplate: HttpCallTemplate };
 export interface ApprovedTool {
   id: string;
   version: string;
   status: 'approved' | 'retired';
   visibility: string[];
-  credential: { kind: 'user' | 'service'; audience: string };
+  credential: { kind: 'user' | 'service'; audience: string; authentication?: HttpAuthentication | undefined };
   definition: Definition;
   target: Target;
 }

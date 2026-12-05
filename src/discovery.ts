@@ -2,25 +2,23 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { CallToolRequestSchema, ListToolsRequestSchema, ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { parseCatalog, visibleTool } from './catalog.ts';
 import { fail, publicCandidate, safeCode, ToolError } from './domain.ts';
-import type { ApprovedTool, Candidate, Catalog, FailureCode, JsonObject } from './domain.ts';
+import type { ApprovedTool, Candidate, Catalog, FailureCode } from './domain.ts';
 import { openMcp } from './network.ts';
 import type { NetworkLimits } from './network.ts';
 
 export function createDiscoveryServer(options: { getCatalog: () => Catalog; principal: string; allowPrepare?: boolean;
-  execute?: (tool: ApprovedTool, args: Record<string, unknown>) => JsonObject }) {
-  const { getCatalog, principal, allowPrepare = true, execute } = options;
-  const server = new Server({ name: 'reviewed-tool-discovery', version: '0.1.0' }, { capabilities: { tools: {} } });
+  isExposed?: (id: string, version: string, catalog: Catalog) => boolean }) {
+  const { getCatalog, principal, allowPrepare = true } = options;
+  const server = new Server({ name: 'reviewed-tool-discovery', version: '0.1.0' }, { capabilities: { tools: { listChanged: true } } });
   const exactVersionSchema = { type: 'object' as const, properties: { id: { type: 'string' }, version: { type: 'string' } }, required: ['id', 'version'], additionalProperties: false };
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [
     { name: 'search_tools', description: 'Find approved tools visible to this caller.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false } },
     { name: 'describe_tool', description: 'Inspect an exact approved tool version.', inputSchema: exactVersionSchema },
     ...(allowPrepare ? [{ name: 'prepare_tool', description: 'Inspect an exact approved tool version.', inputSchema: exactVersionSchema }] : []),
-    ...(execute ? [{ name: 'run_tool', description: 'Execute an approved synthetic billing tool by exact ID and version. Supply its input fields in arguments.',
-      inputSchema: { ...exactVersionSchema, properties: { ...exactVersionSchema.properties, arguments: { type: 'object' } }, required: ['id', 'version', 'arguments'] } }] : []),
   ] }));
   server.setRequestHandler(CallToolRequestSchema, async request => {
     try {
@@ -32,11 +30,9 @@ export function createDiscoveryServer(options: { getCatalog: () => Catalog; prin
         value = catalog.tools.filter(tool => tool.status === 'approved' && tool.visibility.includes(principal))
           .map(tool => ({ tool, rank: terms.filter(term => `${tool.id} ${tool.definition.description}`.toLowerCase().includes(term)).length }))
           .sort((a, b) => b.rank - a.rank || a.tool.id.localeCompare(b.tool.id)).map(({ tool }) => publicCandidate(tool));
-      } else if (request.params.name === 'run_tool' && execute) {
-        const { id, version, arguments: args } = z.strictObject({ id: z.string(), version: z.string(), arguments: z.record(z.string(), z.unknown()) }).parse(request.params.arguments);
-        value = execute(visibleTool(catalog, principal, id, version), args);
       } else {
         const { id, version } = z.strictObject({ id: z.string(), version: z.string() }).parse(request.params.arguments);
+        if (options.isExposed && !options.isExposed(id, version, catalog)) fail('approval_unavailable');
         const tool = visibleTool(catalog, principal, id, version);
         if (request.params.name === 'describe_tool') value = publicCandidate(tool);
         else if (request.params.name === 'prepare_tool' && allowPrepare) value = { principal, revision: catalog.revision, tool };
@@ -51,7 +47,8 @@ export function createDiscoveryServer(options: { getCatalog: () => Catalog; prin
   return server;
 }
 
-export function createDiscoveryHandler(options: { getCatalog: () => Catalog; principals: ReadonlyMap<string, string> }) {
+export function createDiscoveryHandler(options: { getCatalog: () => Catalog; principals: ReadonlyMap<string, string>;
+  isExposed?: (id: string, version: string, catalog: Catalog) => boolean }) {
   const sessions = new Map<string, { principal: string; server: Server; transport: StreamableHTTPServerTransport }>();
   const servers = new Set<Server>();
   let closed = false;
@@ -69,7 +66,8 @@ export function createDiscoveryHandler(options: { getCatalog: () => Catalog; pri
         return;
       }
       if (req.method !== 'POST') { res.writeHead(400).end('invalid_request'); return; }
-      const server = createDiscoveryServer({ getCatalog: options.getCatalog, principal });
+      const server = createDiscoveryServer({ getCatalog: options.getCatalog, principal,
+        ...(options.isExposed ? { isExposed: options.isExposed } : {}) });
       servers.add(server);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: randomUUID,
         enableJsonResponse: true, onsessioninitialized: id => { sessions.set(id, { principal, server, transport }); } });
@@ -85,6 +83,11 @@ export function createDiscoveryHandler(options: { getCatalog: () => Catalog; pri
         }
       }
     },
+    async notifyChange() {
+      await Promise.all([...servers].map(async server => {
+        try { await server.sendToolListChanged(); await server.ping(); } catch { /* A disconnected client will revalidate on reconnect. */ }
+      }));
+    },
     async close() { closed = true; await Promise.all([...servers].map(server => server.close())); sessions.clear(); servers.clear(); },
   };
 }
@@ -95,8 +98,9 @@ function decode<T>(schema: z.ZodType<T>, value: unknown): T {
   try { return schema.parse(value); } catch { return fail('approval_unavailable'); }
 }
 const allowedErrors = new Set<FailureCode>(['not_found', 'retired', 'denied', 'unauthorized', 'invalid_arguments', 'invalid_catalog']);
-export async function connectDiscovery(endpoint: string, secret: string, principal: string, limits?: NetworkLimits) {
-  const connection = await openMcp(endpoint, secret, undefined, limits);
+export async function connectDiscovery(endpoint: string, secret: string, principal: string, limits?: NetworkLimits, changed: () => void = () => {}) {
+  const connection = await openMcp(endpoint, secret, changed, limits);
+  connection.client.setNotificationHandler(ToolListChangedNotificationSchema, changed);
   async function call(name: string, args: Record<string, unknown>): Promise<unknown> {
     try {
       const result = await connection.client.callTool({ name, arguments: args });

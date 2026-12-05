@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tools · Tool Manager</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/tools.css">
+  <script type="module" src="/tools.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 12h6m2 0h6M12 5v6m0 2v6M5 5h2v2H5zm12 0h2v2h-2zM5 17h2v2H5zm12 0h2v2h-2z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span>Tool Manager</span></div>
+    <nav class="app-nav" aria-label="Main navigation"><a href="/">Chat</a><a href="/tools" aria-current="page">Tools</a></nav>
+    <span class="protocol">UTCP tools</span>
+  </header>
+  <main class="tools-workspace">
+    <div class="page-heading"><div><h1>Tools</h1><p>Choose which endpoints your agent can discover.</p></div><button id="open-add" class="primary" type="button" disabled><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Add tool</button></div>
+    <div class="scope-note" id="scope-note">Changes control tool discovery. The fake endpoints keep running.</div>
+    <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
+    <div class="error-banner" id="error-banner" role="alert" hidden><span id="error-message"></span><button class="secondary" id="refresh" type="button">Refresh list</button></div>
+
+    <section class="registration" id="registration" aria-labelledby="add-title" hidden>
+      <div class="section-heading"><div><h2 id="add-title">Register a UTCP tool</h2><p>Import a manual or describe an HTTPS API.</p></div><button class="secondary" id="cancel-add" type="button">Cancel</button></div>
+      <form id="add-form">
+        <div class="form-grid registration-basics">
+          <label>Source<select id="source"><option value="manual">UTCP manual URL</option><option value="http">Enter endpoint details</option><option value="fixture">Existing fake endpoint</option></select></label>
+          <label>Tool ID<input id="tool-id" name="id" placeholder="billing.check_date" pattern="[a-zA-Z][a-zA-Z0-9_.\-]*" maxlength="120" required autocomplete="off"><span class="field-help">A unique ID the agent uses to select this tool.</span></label>
+        </div>
+        <fieldset id="authentication-fields" class="form-section"><legend>Authentication</legend><div class="form-grid">
+          <label>Authentication type<select id="auth-type"><option value="none">None</option><option value="bearer">Bearer token</option><option value="api_key">API key in a header</option></select></label>
+          <label id="auth-env-label" hidden>Secret environment variable<input id="auth-env" placeholder="PAYMENTS_API_TOKEN" pattern="[A-Z_][A-Z0-9_]*" maxlength="120" autocomplete="off"><span class="field-help">Set this variable on the web server and agent runtime. Only its name is saved.</span></label>
+          <label id="auth-header-label" hidden>API key header<input id="auth-header" placeholder="X-API-Key" value="X-API-Key" maxlength="100" autocomplete="off"></label>
+        </div><p class="field-help">Supports bearer tokens and API keys in headers. Credentials stay outside tool definitions and registry exports.</p></fieldset>
+        <div id="manual-fields" class="form-section">
+          <label class="wide-label" for="manual-url">UTCP manual URL</label><div class="manual-loader"><input id="manual-url" type="url" placeholder="https://api.example.com/utcp" maxlength="4000"><button class="secondary" id="load-manual" type="button">Load manual</button></div>
+          <p class="field-help">Loading reads the manual without calling its tools. Only same-origin HTTPS GET/POST tools with JSON responses are supported.</p>
+          <p id="manual-status" class="field-help" role="status"></p>
+          <label class="wide-label" id="manual-tool-label" hidden>Tool from manual<select id="manual-tool"><option value="">Choose a tool</option></select></label>
+          <ul id="manual-unsupported" class="unsupported-list" hidden></ul>
+        </div>
+        <fieldset id="http-fields" class="form-section" hidden><legend>Endpoint definition</legend>
+          <div class="form-grid"><label>Tool name<input id="http-name" maxlength="120" placeholder="pay_invoice" pattern="[a-zA-Z][a-zA-Z0-9_.\-]*"></label><label>HTTP method<select id="http-method"><option>GET</option><option>POST</option></select></label></div>
+          <label class="wide-label">Description<textarea id="http-description" rows="2" maxlength="4000" placeholder="Explain what this tool does and when the agent should use it."></textarea></label>
+          <label class="wide-label">Endpoint URL<input id="http-url" type="url" maxlength="4000" placeholder="https://api.example.com/invoices/{invoice_id}/pay"></label>
+          <div class="form-grid schema-fields"><label>Arguments · JSON Schema<textarea id="input-schema" class="schema-editor" rows="8" spellcheck="false">{
+  "type": "object",
+  "properties": {},
+  "required": [],
+  "additionalProperties": false
+}</textarea><span class="field-help">Declare argument names, types and required fields. URL placeholders such as {invoice_id} must be declared here.</span></label><label>Response · JSON Schema<textarea id="output-schema" class="schema-editor" rows="8" spellcheck="false">{
+  "type": "object",
+  "additionalProperties": true
+}</textarea><span class="field-help">Describe the JSON object returned by the API. This schema validates responses before the agent receives them.</span></label></div>
+          <label class="wide-label" id="body-field-label" hidden>JSON body argument (optional)<input id="body-field" maxlength="120" placeholder="body"><span class="field-help">Leave blank to send all non-path arguments as a JSON body. Or name one argument for the body; remaining arguments go in the query string.</span></label>
+          <p class="field-help" id="mapping-help">GET sends arguments in URL placeholders and query parameters.</p>
+        </fieldset>
+        <div id="fixture-fields" class="form-section" hidden><label class="wide-label">Fake endpoint<select id="endpoint" name="endpoint"><option value="">Choose an endpoint</option></select></label></div>
+        <div id="endpoint-preview" class="form-section" hidden><div class="endpoint-preview"><span class="method" id="preview-method">GET</span><code id="preview-url"></code></div><p id="preview-description"></p><h3>Arguments</h3><div id="preview-arguments"></div><p class="field-help" id="preview-auth"></p><p class="field-help">The definition is pinned at registration. New tools use version 1.0.</p></div>
+        <fieldset id="visibility-fields" class="form-section"><legend>Visible to</legend><div id="caller-options" class="caller-options"></div><p class="field-help">Only selected callers can discover and select this tool.</p></fieldset>
+        <div class="form-footer"><p id="registration-note">Registering enables local discovery immediately.</p><button class="primary" id="register" type="submit">Register tool</button></div>
+      </form>
+    </section>
+
+    <section class="tool-list" aria-label="Tool registry">
+      <div class="list-toolbar"><div class="view-tabs" role="tablist" aria-label="Tool views"><button id="registered-tab" type="button" role="tab" aria-selected="true" aria-controls="tools-panel" data-view="registered">Registered tools <span id="registered-count">—</span></button><button id="library-tab" type="button" role="tab" aria-selected="false" aria-controls="tools-panel" tabindex="-1" data-view="library">Endpoint library <span id="library-count">—</span></button></div><label class="search"><span class="sr-only">Search tools and endpoints</span><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5" stroke="currentColor" stroke-width="1.5"/><path d="m12 12 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="search" type="search" placeholder="Search tools…" maxlength="200"></label></div>
+      <div class="list-context"><p id="list-description">Loading registered tools…</p><label id="filter-label">Show <select id="state-filter" aria-label="Filter by discovery state"><option value="all">All tools</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select></label></div>
+      <div id="tools-panel" role="tabpanel" aria-labelledby="registered-tab" tabindex="0" aria-busy="true"><div class="loading-rows" aria-label="Loading tools"><div></div><div></div><div></div></div></div>
+      <div class="list-footer"><span id="result-count">Loading…</span><span id="data-note">Fake endpoints use synthetic data</span><a href="/api/tools/export" download="tool-manager.json">Export registry</a></div>
+    </section>
+    <p class="manager-help">Disabled tools stay in your registry. Removed tools can be restored from the endpoint library. MCP tool registrations are managed separately.</p>
+  </main>
+</body>
+</html>

@@ -25,6 +25,9 @@ interface Connection {
   provider: Provider | undefined;
   initializing: Promise<void>;
 }
+export interface RuntimeActivity {
+  taskId: string; id: string; label: string; to: 'mcp' | 'tool'; status: 'running' | 'completed' | 'failed';
+}
 export interface RuntimeOptions {
   discovery: { url: string; credential(caller: Readonly<Caller>): Promise<string | undefined> };
   credentials(context: Readonly<TaskContext>, tool: Readonly<ApprovedTool>): Promise<string | undefined>;
@@ -32,15 +35,24 @@ export interface RuntimeOptions {
   authorize(context: Readonly<TaskContext>, tool: Readonly<ApprovedTool>, args: Readonly<JsonObject>): Promise<boolean>;
   now?: () => number;
   limits?: NetworkLimits;
+  onActivity?(event: Readonly<RuntimeActivity>): void;
 }
 export function createRuntime(options: RuntimeOptions) {
+  let activitySequence = 0;
+  async function observe<T>(context: TaskContext, to: 'mcp' | 'tool', label: string, body: () => Promise<T>): Promise<T> {
+    const activity = { taskId: context.taskId, id: String(++activitySequence), label, to };
+    const emit = (status: RuntimeActivity['status']) => { try { options.onActivity?.({ ...activity, status }); } catch { /* Observers cannot change execution. */ } };
+    emit('running');
+    try { const value = await body(); emit('completed'); return value; }
+    catch (error) { emit('failed'); throw error; }
+  }
   const now = options.now ?? (() => performance.now());
   const retirements = new Set<string>();
   const mismatches = new Set<string>();
   const knownSecrets = new Set<string>();
   type Discovery = Awaited<ReturnType<typeof connectDiscovery>>;
   const pendingOpens = new Set<Promise<{ close(): Promise<void> }>>();
-  const sessions = new Map<string, { caller: Readonly<Caller>; discovery: Discovery | undefined; opening: Promise<Discovery> | undefined; connections: Map<string, Connection> }>();
+  const sessions = new Map<string, { caller: Readonly<Caller>; discovery: Discovery | undefined; opening: Promise<Discovery> | undefined; connections: Map<string, Connection>; generation: number }>();
   let closed = false;
   function assertOpen() { if (closed) fail('task_ended'); }
   function checkRestriction(connection: Connection) {
@@ -79,7 +91,7 @@ export function createRuntime(options: RuntimeOptions) {
     const key = canonical(caller);
     let session = sessions.get(key);
     if (!session) {
-      session = { caller, discovery: undefined, opening: undefined, connections: new Map() };
+      session = { caller, discovery: undefined, opening: undefined, connections: new Map(), generation: 0 };
       sessions.set(key, session);
     }
     if (!session.discovery) {
@@ -90,7 +102,10 @@ export function createRuntime(options: RuntimeOptions) {
         assertOpen();
         if (!credential) fail('unauthorized');
         knownSecrets.add(credential);
-        const discovery = await trackOpen(connectDiscovery(options.discovery.url, credential, caller.id, options.limits));
+        const discovery = await trackOpen(connectDiscovery(options.discovery.url, credential, caller.id, options.limits, () => {
+          owner.generation++;
+          for (const connection of owner.connections.values()) connection.approvedAt = -Infinity;
+        }));
         owner.discovery = discovery;
         return discovery;
       })();
@@ -100,14 +115,15 @@ export function createRuntime(options: RuntimeOptions) {
     }
     return session;
   }
-  async function approve(session: Awaited<ReturnType<typeof discoveryFor>>, connection: Connection) {
+  async function approve(session: Awaited<ReturnType<typeof discoveryFor>>, connection: Connection, context: TaskContext) {
     checkRestriction(connection);
     try {
-      const prepared = await session.discovery!.prepare(connection.tool.id, connection.tool.version);
+      const generation = session.generation;
+      const prepared = await observe(context, 'mcp', 'prepare_tool', () => session.discovery!.prepare(connection.tool.id, connection.tool.version));
       if (prepared.principal !== session.caller.id) fail('unauthorized');
       if (canonical(prepared.tool) !== canonical(connection.tool)) fail('definition_mismatch');
       checkRestriction(connection);
-      connection.approvedAt = now();
+      connection.approvedAt = generation === session.generation ? now() : -Infinity;
     } catch (error) {
       const code = safeCode(error, 'approval_unavailable');
       if (['retired', 'not_found', 'denied', 'definition_mismatch', 'unauthorized'].includes(code)) restrict(connection.tool.id, connection.tool.version, code, connection);
@@ -115,12 +131,13 @@ export function createRuntime(options: RuntimeOptions) {
       throw new ToolError(code);
     }
   }
-  async function verify(connection: Connection) {
+  async function verify(connection: Connection, context: TaskContext) {
     checkRestriction(connection);
     connection.state = { kind: 'unverified' };
     const generation = connection.generation;
     try {
-      await connection.provider!.compare();
+      if (connection.tool.target.protocol === 'utcp' && !connection.tool.target.manual) await connection.provider!.compare();
+      else await observe(context, 'tool', connection.tool.target.protocol === 'utcp' ? 'read_manual' : 'list_tools', () => connection.provider!.compare());
       checkRestriction(connection);
       if (connection.generation !== generation) fail('admission_changed');
       connection.comparedAt = now();
@@ -151,7 +168,7 @@ export function createRuntime(options: RuntimeOptions) {
           assertActive();
           try {
             const session = await discoveryFor(caller);
-            const candidates = await session.discovery!.search(query);
+            const candidates = await observe(context, 'mcp', 'search_tools', () => session.discovery!.search(query));
             const allowed: Candidate[] = [];
             for (const candidate of candidates) if (await permitted(candidate)) { rejectSecrets(candidate); allowed.push(candidate); }
             assertActive();
@@ -166,7 +183,8 @@ export function createRuntime(options: RuntimeOptions) {
           let connection = session.connections.get(key);
           if (connection?.state.kind === 'blocked') fail(connection.state.code);
           try {
-            const prepared = await session.discovery!.prepare(id, version);
+            const generation = session.generation;
+            const prepared = await observe(context, 'mcp', 'prepare_tool', () => session.discovery!.prepare(id, version));
             if (prepared.principal !== caller.id) fail('unauthorized');
             const tool = deepFreeze(parseCatalog({ revision: prepared.revision, tools: [prepared.tool] }).tools[0]!);
             if (!await permitted(publicCandidate(tool))) fail('denied');
@@ -183,7 +201,8 @@ export function createRuntime(options: RuntimeOptions) {
               connection.approvedAt = now();
             }
             await ensureCredential(connection);
-            if (!freshProvider(connection)) await verify(connection);
+            if (!freshProvider(connection)) await verify(connection, context);
+            if (generation !== session.generation) connection.approvedAt = -Infinity;
             rejectSecrets(tool.definition);
             assertActive();
             checkRestriction(connection);
@@ -203,9 +222,9 @@ export function createRuntime(options: RuntimeOptions) {
                   assertActive();
                   checkRestriction(bound);
                   if (!await permitted(publicCandidate(bound.tool))) fail('denied');
-                  if (!freshApproval(bound)) await approve(session, bound);
+                  if (!freshApproval(bound)) await approve(session, bound, context);
                   const secret = await ensureCredential(bound);
-                  if (!freshProvider(bound)) await verify(bound);
+                  if (!freshProvider(bound)) await verify(bound, context);
                   if (bound.secret !== secret) continue;
                   const provider = bound.provider!;
                   const generation = bound.generation;
@@ -217,10 +236,12 @@ export function createRuntime(options: RuntimeOptions) {
                   if (!freshApproval(bound) || !freshProvider(bound) || bound.secret !== secret || bound.provider !== provider || bound.generation !== generation) continue;
                   const secretsAtDispatch = [...knownSecrets];
                   try {
-                    const result = await provider.call(args);
-                    if (!validator(bound.tool.definition.outputSchema)(result)) fail('invalid_result');
-                    rejectSecrets(result, secretsAtDispatch);
-                    return result as JsonObject;
+                    return await observe(context, 'tool', bound.tool.definition.name, async () => {
+                      const result = await provider.call(args);
+                      if (!validator(bound.tool.definition.outputSchema)(result)) fail('invalid_result');
+                      rejectSecrets(result, secretsAtDispatch);
+                      return result as JsonObject;
+                    });
                   } catch (error) { throw new ToolError(safeCode(error, 'provider_unavailable')); }
                 }
                 return fail('admission_changed');
@@ -235,10 +256,11 @@ export function createRuntime(options: RuntimeOptions) {
       };
       async function ensureCredential(connection: Connection) {
         let secret: string | undefined;
-        try { secret = await options.credentials(context, connection.tool); } catch { fail('setup_required'); }
+        const anonymous = connection.tool.target.protocol === 'utcp' && connection.tool.credential.authentication?.type === 'none';
+        try { secret = anonymous ? '' : await options.credentials(context, connection.tool); } catch { fail('setup_required'); }
         assertActive();
-        if (!secret) fail('setup_required');
-        knownSecrets.add(secret);
+        if (secret === undefined || !anonymous && !secret) fail('setup_required');
+        if (secret) knownSecrets.add(secret);
         const previous = connection.initializing;
         let release!: () => void;
         connection.initializing = new Promise<void>(resolve => { release = resolve; });
@@ -280,7 +302,7 @@ export function createRuntime(options: RuntimeOptions) {
         old.discovery = undefined;
       }
       const session = await discoveryFor(caller);
-      for (const connection of session.connections.values()) await approve(session, connection);
+      for (const connection of session.connections.values()) await approve(session, connection, { caller, taskId: 'reconnect' });
     },
     async reconnectProviders(callerInput: Caller) {
       const session = sessions.get(canonical(callerInput));

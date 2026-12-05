@@ -1,29 +1,43 @@
 services:
   web:
+    env_file:
+      - path: .env.tools
+        required: false
     build:
       context: .
       dockerfile: Containerfile
-      target: runtime
-    entrypoint: [node, web/server.mjs]
+      target: mcp
+    entrypoint: [node, /app/web/start.mjs]
     command: []
     environment:
       TOOL_MANAGER_WEB_HOST: 0.0.0.0
       TOOL_MANAGER_WEB_PORT: 8080
       TOOL_MANAGER_WATSONX_URL: ${TOOL_MANAGER_WATSONX_URL:-}
       TOOL_MANAGER_WATSONX_API_KEY: ${TOOL_MANAGER_WATSONX_API_KEY:-}
+      TOOL_MANAGER_WATSONX_MODEL: ${TOOL_MANAGER_WATSONX_MODEL:-}
       TOOL_MANAGER_WATSONX_AGENT_ID: ${TOOL_MANAGER_WATSONX_AGENT_ID:-}
       TOOL_MANAGER_WATSONX_MCP_AGENT_ID: ${TOOL_MANAGER_WATSONX_MCP_AGENT_ID:-}
       TOOL_MANAGER_MCP_MODE: ${TOOL_MANAGER_MCP_MODE:-remote}
+      TOOL_MANAGER_REGISTRY_FILE: /var/lib/tool-registry/tools.json
+      TOOL_MANAGER_FIXTURES_URL: https://127.0.0.1:8444
     ports:
       - '127.0.0.1:${TOOL_MANAGER_WEB_PORT:-8080}:8080'
     init: true
+    volumes:
+      - tool-registry:/var/lib/tool-registry
+      - web-state:/var/lib/tool-manager
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:8080/healthz').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
       interval: 15s
       timeout: 3s
       retries: 3
   mcp:
+    env_file:
+      - path: .env.tools
+        required: false
     profiles: [local-mcp]
+    environment:
+      TOOL_MANAGER_REGISTRY_FILE: /var/lib/tool-registry/tools.json
     build:
       context: .
       dockerfile: Containerfile
@@ -33,6 +47,7 @@ services:
       - '127.0.0.1:8444:8444'
     volumes:
       - mcp-state:/var/lib/tool-manager
+      - tool-registry:/var/lib/tool-registry
     init: true
     healthcheck:
       test:
@@ -48,4 +63,6 @@ services:
       retries: 3
 
 volumes:
+  web-state:
   mcp-state:
+  tool-registry:

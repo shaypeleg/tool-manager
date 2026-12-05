@@ -8,9 +8,9 @@ The design documentation captures the discussion on December 4, 2026. [Decisions
 
 ## Run locally
 
-Run `npm run start:podman` for the browser chat at `http://127.0.0.1:8080` in the default remote mode. Add `-- --mcp local` to also run MCP discovery and the billing fixtures on your Mac. See the [developer stack guide](docs/run-developer-stack.md#run-the-mcp-server-in-podman) for inspection and test calls.
+Run `npm run web` for the browser chat at `http://127.0.0.1:8080`. Configure `TOOL_MANAGER_WATSONX_URL`, `TOOL_MANAGER_WATSONX_API_KEY`, and `TOOL_MANAGER_WATSONX_MODEL` in `.env`. The launcher starts local MCP discovery and HTTPS providers, then runs the client agent with WxO model inference and direct UTCP execution. Use `TOOL_MANAGER_START_SERVICES=0` to attach to existing services. Without model settings the chat remains a labeled local preview.
 
-To refresh the hosted demo agent and rebuild local chat in one command, run `bash deploy/wxo/start.sh`. See [WxO deployment setup](docs/run-developer-stack.md#refresh-the-hosted-wxo-agent-and-local-chat).
+`npm run start:podman` builds the same browser/client stack in a container. Its discovery and provider state is persisted in `web-state`, with registrations in `tool-registry`. The legacy `--mcp local` flag additionally exposes a separate development service on the host. Native hosted-agent UUIDs are no longer used for browser execution; the older WxO deployment scripts remain available for the standalone discovery demo.
 
 With Node.js 24.12 or later and OpenSSL installed, run the following commands from the repository root.
 
@@ -20,6 +20,32 @@ npm start -- --scripted
 ```
 
 The start command prepares missing local configuration, starts discovery and the fake providers, and opens an interactive client. Scripted mode needs no model key. Ctrl+C or EOF stops the client and its services. Use `npm start` after configuring a real model in `.env`. See the [developer run guide](docs/run-developer-stack.md) for prompt mode, caller selection, and separate service commands.
+
+## Live flow visualization
+
+The chat's Agent flow pane shows Agent, MCP discovery, and Tool endpoint. Actual client-runtime calls animate toward their destination and returns animate back. Labels show the operation and state, and the activity list retains call outcomes and elapsed time. UTCP calls bypass MCP, which is dimmed when it is outside the current flow. Motion pauses offscreen and respects reduced-motion preferences.
+
+The browser uses the SDK agent loop with the configured WxO model gateway. MCP exposes `search_tools`, `describe_tool`, and `prepare_tool` for discovery and approved connection metadata. It exposes no execution service. The client validates permissions, reads a UTCP manual when present, and calls the selected HTTPS endpoint directly. Only call metadata enters the flow stream; arguments, result bodies, credentials and thinking content are excluded. Local preview uses an explicitly labeled simulated sequence. Existing JSON clients of `/api/chat` continue to work.
+
+The browser admits only UTCP providers. Legacy MCP execution providers from the original SDK milestone are excluded from this browser flow. Registry changes trigger MCP tool-list notifications, which invalidate cached approvals before the next endpoint dispatch. The client also checks current registration exposure and caller permissions on every execution.
+
+## Browser tool manager
+
+**Register real APIs:** choose **UTCP manual URL** to load a manual, review its supported tools, select one and register it under a unique tool ID. Or choose **Enter endpoint details** and supply a tool name, description, HTTPS URL, GET/POST method, arguments JSON Schema, response JSON Schema, authentication and visible callers. Registration does not invoke the endpoint. Real endpoints join the same enable/disable/remove/restore flow and remain in the endpoint library after removal.
+
+Authentication supports **None**, **Bearer token**, and **API key in a header**. Enter an environment variable name such as `PAYMENTS_API_TOKEN`, never the token itself. Store local values in the git-ignored `.env.tools` file, for example `PAYMENTS_API_TOKEN=your-token`. `npm run web`, `npm run agent`, `npm start`, and Compose load this optional file; restart the relevant processes after changing it. An SDK host must provide equivalent values in its credential resolver. Exports and bundles contain variable names only; configure values separately in any remote runtime. A manual's declared header authentication takes precedence over the form's fallback authentication. A private manual and its tool must share one credential configuration; a public manual can describe an authenticated tool.
+
+GET maps URL placeholders and remaining scalar arguments to query parameters. POST maps URL placeholders and sends the remaining arguments as a JSON object. To send one nested argument as the body, enter its name in **JSON body argument**; other arguments then become query parameters. For example, declare `invoice_id` (string) and `payment` (object), use `/invoices/{invoice_id}/pay`, and set the body argument to `payment`. Failed POST requests are not automatically retried, and redirects are rejected.
+
+This implementation accepts HTTPS GET/POST tools with object input and response schemas. Imported HTTP templates may also specify static non-credential headers and argument header mappings. Manual and tool URLs must share an origin. Unsupported methods, transports, schema features, OAuth/basic auth, literal secrets, and other unsupported templates are reported during import. Manual registration re-fetches and fingerprints the selected definition to catch changes since preview; subsequent provider checks retain the existing SDK freshness behavior. A direct definition has no provider manual to compare, so its saved definition is the authority.
+
+Open `/tools` in the browser app (or run `npm run web` and open `http://127.0.0.1:8080/tools`). Registered UTCP tools can be enabled, disabled, or removed. The endpoint library always lists the fake UTCP endpoints and lets you register or restore them. The add form asks for an endpoint and a unique tool ID; it displays the exact arguments from the provider manual. Check date and simulated invoice payment are available to add. No real payments are made.
+
+Changes persist in `.local/tool-manager.json`; set `TOOL_MANAGER_REGISTRY_FILE` to use another file. Local browser, discovery, and CLI processes must share this file. Podman Compose shares a dedicated `tool-registry` volume between web and local discovery. Removing or disabling a tool changes exposure, while the authenticated fixture endpoints and their manual remain available. Existing MCP tool registrations are unaffected.
+
+Local discovery reads changes on each request, including requests in existing sessions. Disabled and removed registrations report temporary unavailability, so enabling or restoring works in the same SDK client without treating the tool as permanently retired. The developer host also checks exposure before each call. Other SDK hosts retain their normal approval refresh interval. The browser's scripted chat preview does not use discovery.
+
+The separately hosted WxO agent requires an MCP bundle refresh. The existing `deploy/wxo/package-mcp.sh` captures the running browser's registry on localhost (using `TOOL_MANAGER_WEB_PORT`, default 8080), falling back to the host's local file when the browser is unavailable. Set `TOOL_MANAGER_REGISTRY_FILE` explicitly to package a particular registry, including one saved with **Export registry**. Reimport the bundle through the existing WxO workflow to publish it. Local edits do not change an already deployed agent.
 
 ## First release
 

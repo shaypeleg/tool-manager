@@ -6,6 +6,7 @@
   <title>Chat · Tool Manager</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/flow.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -14,6 +15,7 @@
       <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 12h6m2 0h6M12 5v6m0 2v6M5 5h2v2H5zm12 0h2v2h-2zM5 17h2v2H5zm12 0h2v2h-2z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
       <span>Tool Manager</span>
     </div>
+    <nav class="app-nav" aria-label="Main navigation"><a href="/" aria-current="page">Chat</a><a href="/tools">Tools</a></nav>
     <div class="mode" id="mode" role="status"><span class="dot" aria-hidden="true"></span><span id="mode-label">Checking connection</span></div>
   </header>
   <main class="workspace">
@@ -25,10 +27,10 @@
       <div class="chat-body" id="chat-body">
         <div class="empty" id="welcome">
           <h2>Billing assistant</h2>
-          <p>Ask about a sample invoice or the billing policy.</p>
+          <p>Ask about a sample invoice or a customer balance.</p>
           <div class="examples" aria-label="Example questions">
             <button type="button" data-prompt="How much is due on invoice 123?">How much is due on invoice 123?<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 15 15 5m-7 0h7v7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg></button>
-            <button type="button" data-prompt="How long can I dispute an invoice?">How long can I dispute an invoice?<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 15 15 5m-7 0h7v7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg></button>
+            <button type="button" data-prompt="What is the balance for customer 456?">What is the balance for customer 456?<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 15 15 5m-7 0h7v7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg></button>
           </div>
         </div>
         <ol class="messages" id="messages" role="log" aria-label="Conversation" aria-live="polite"></ol>
@@ -46,19 +48,40 @@
     <section class="pane flow" aria-labelledby="flow-title">
       <div class="pane-head">
         <h2 id="flow-title">Agent flow</h2>
-        <span class="placeholder-label">Placeholder</span>
+        <span class="flow-state" id="flow-state" role="status">Ready</span>
       </div>
       <div class="flow-body">
-        <div class="flow-empty">
-          <svg class="flow-symbol" viewBox="0 0 180 100" fill="none" aria-hidden="true">
-            <path d="M39 50h28m46 0h28M90 64v22m0-72v22" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 5"/>
-            <rect x="14" y="37" width="25" height="26" rx="5" stroke="currentColor" stroke-width="1.5"/>
-            <rect x="67" y="36" width="46" height="28" rx="6" stroke="currentColor" stroke-width="1.5"/>
-            <rect x="141" y="37" width="25" height="26" rx="5" stroke="currentColor" stroke-width="1.5"/>
-            <path d="M84 50h12m-6-6v12M23 50h7m120 0h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
-          <h3>Flow visualization</h3>
-          <p>Agent, MCP discovery, and tool activity will appear here when tracing is added.</p>
+        <div class="flow-visual" id="flow-visual" aria-label="Flow visualization">
+          <div class="flow-diagram" id="flow-diagram" role="img" aria-label="Agent, MCP discovery, and tool endpoint. Waiting for a message.">
+            <svg class="flow-connections" viewBox="0 0 600 280" preserveAspectRatio="none" fill="none" aria-hidden="true">
+              <defs><marker id="flow-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="m1 1 5 3-5 3" fill="none" stroke="context-stroke" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+              <g class="flow-route" data-route="agent-mcp"><path class="flow-wire"/><path class="flow-travel" pathLength="100"/></g>
+              <g class="flow-route" data-route="mcp-tool"><path class="flow-wire"/><path class="flow-travel" pathLength="100"/></g>
+              <g class="flow-route" data-route="agent-tool"><path class="flow-wire"/><path class="flow-travel" pathLength="100"/></g>
+            </svg>
+            <div class="flow-route-label" data-route-label="agent-mcp" hidden></div>
+            <div class="flow-route-label" data-route-label="mcp-tool" hidden></div>
+            <div class="flow-route-label" data-route-label="agent-tool" hidden></div>
+            <div class="flow-node" data-node="agent">
+              <span class="flow-node-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="7" width="14" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6M2 11v4m20-4v4"/></svg></span>
+              <strong>Agent</strong><span class="flow-node-status">Ready</span>
+            </div>
+            <div class="flow-node" data-node="mcp">
+              <span class="flow-node-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2"/><path d="M8 7h.01M8 17h.01M12 10v4m3-7h2m-2 10h2"/></svg></span>
+              <strong>MCP</strong><span class="flow-node-status">Discovery</span>
+            </div>
+            <div class="flow-node" data-node="tool">
+              <span class="flow-node-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/></svg></span>
+              <strong>Tool endpoint</strong><span class="flow-node-status">Execution</span>
+            </div>
+          </div>
+          <p class="flow-summary" id="flow-summary" role="status">Send a message to watch discovery and tool calls.</p>
+          <p class="flow-context" id="flow-context">Active connections show the call and its direction. Components outside the current flow are dimmed.</p>
+        </div>
+        <div class="flow-activity">
+          <div class="flow-activity-head"><h3>Call activity</h3><span id="flow-count">0 calls</span></div>
+          <p class="flow-waiting" id="flow-waiting">No calls yet. Activity from your next message will appear here.</p>
+          <ol class="flow-events" id="flow-events" aria-label="Call activity"></ol>
         </div>
       </div>
     </section>

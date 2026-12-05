@@ -33,8 +33,27 @@ export const additionalBillingTools: Array<{ definition: Definition; path?: stri
   } },
 ];
 
+// Available fixtures that are deliberately absent from the initial discovery catalog.
+export const optionalUtcpTools: Array<{ definition: Definition; path: string }> = [
+  { path: '/date', definition: {
+    name: 'check_date', description: 'Check the current date and time in UTC.',
+    inputSchema: object({}), outputSchema: object({ date: text, datetime: text, timezone: text }),
+  } },
+  { path: '/invoices/{invoice_id}/pay', definition: {
+    name: 'pay_invoice', description: 'Simulate paying the outstanding balance of a sample invoice. No real payment is made.',
+    inputSchema: invoiceInput, outputSchema: object({ invoice_id: text, status: text, amount_paid: money, currency: text, simulated: { type: 'boolean' } }),
+  } },
+];
+
 // All values are synthetic. The original lookup_invoice response stays compatible.
 export function additionalBillingResult(name: string, args: JsonObject): JsonObject | undefined {
+  if (name === 'check_date') {
+    const datetime = new Date().toISOString();
+    return { date: datetime.slice(0, 10), datetime, timezone: 'UTC' };
+  }
+  if (name === 'pay_invoice' && args.invoice_id === '123') return {
+    invoice_id: '123', status: 'paid', amount_paid: 125.5, currency: 'USD', simulated: true,
+  };
   const invoice = { invoice_id: '123', customer_id: '456', amount_total: 200, amount_paid: 74.5,
     amount_due: 125.5, currency: 'USD', status: 'open', issued_date: '2026-11-15', due_date: '2026-12-15' };
   if (name === 'payment_terms') return { due_days: 30, accepted_methods: ['bank_transfer', 'card'] };

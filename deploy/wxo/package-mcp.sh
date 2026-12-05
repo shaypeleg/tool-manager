@@ -25,9 +25,38 @@ writeFileSync(join(destination, 'package.json'), JSON.stringify(manifest, null, 
 writeFileSync(join(destination, 'package-lock.json'), JSON.stringify(lock, null, 2) + '\n');
 NODE
 cp dist/scripts/wxo-mcp.js "$bundle/scripts/"
-cp dist/src/catalog.js dist/src/discovery.js dist/src/domain.js dist/src/network.js "$bundle/src/"
+cp dist/src/catalog.js dist/src/discovery.js dist/src/domain.js dist/src/network.js dist/src/tool-manager.js dist/src/providers.js dist/src/utcp.js "$bundle/src/"
 cp dist/src/developer/billing.js dist/src/developer/providers.js "$bundle/src/developer/"
 cp dist/catalog/reviewed.json "$bundle/catalog/"
+node --input-type=module - "$bundle" <<'NODE'
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+let state;
+if (process.env.TOOL_MANAGER_REGISTRY_FILE) {
+  state = JSON.parse(await readFile(process.env.TOOL_MANAGER_REGISTRY_FILE, 'utf8'));
+} else {
+  // Capture browser changes from the shared Podman volume without copying secrets.
+  let response;
+  try {
+    const port = Number(process.env.TOOL_MANAGER_WEB_PORT || 8080);
+    response = await fetch(`http://127.0.0.1:${port}/api/tools/export`, { signal: AbortSignal.timeout(1500) });
+  } catch { /* The browser is optional when packaging a host-local registry. */ }
+  if (response && response.status !== 404) {
+    if (!response.ok) throw new Error('The browser registry could not be exported.');
+    state = await response.json();
+  } else {
+    try { state = JSON.parse(await readFile('.local/tool-manager.json', 'utf8')); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+}
+if (state) {
+  if (!Number.isInteger(state.revision) || !Array.isArray(state.changes)) throw new Error('invalid_registry');
+  // catalog participates in the toolkit digest, so exposure changes get a new bundle.
+  const destination = join(process.argv[2], 'catalog');
+  await writeFile(join(destination, 'tool-manager.json'), JSON.stringify(state, null, 2) + '\n');
+}
+NODE
 
 npm ci --prefix "$bundle" --omit=dev --ignore-scripts >&2
 npm run --prefix "$bundle" build >&2

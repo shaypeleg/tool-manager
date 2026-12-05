@@ -79,7 +79,8 @@ export async function readDeveloperConfig(file = '.local/development.json'): Pro
     try { catalog = parseCatalog(await readJSON(config.catalogFile, 1_048_576)); } catch { throw new DeveloperError('invalid_catalog'); }
     for (const tool of catalog.tools) {
       if (tool.credential.kind !== 'service' || new URL(tool.credential.audience).origin !== fixtures.origin) throw new DeveloperError('invalid_catalog');
-      const endpoints = tool.target.protocol === 'mcp' ? [tool.target.endpoint] : [tool.target.manual, tool.target.callTemplate.url];
+      const endpoints = tool.target.protocol === 'mcp' ? [tool.target.endpoint]
+        : [tool.target.manual, tool.target.callTemplate.url].filter((url): url is string => url !== undefined);
       if (endpoints.some(endpoint => new URL(endpoint).origin !== fixtures.origin)) throw new DeveloperError('invalid_catalog');
     }
     for (const caller of config.callers) for (const ref of caller.allowedTools) {

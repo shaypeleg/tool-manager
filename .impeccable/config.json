@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "web/public/index.html"
+        ],
+        "createdAt": "2026-12-04T15:54:09.802Z",
+        "reason": "Agent reviewed the existing Operate surface: the 34px Billing assistant heading and 16px pane headings establish hierarchy; compact 13px call labels preserve the incumbent UI."
+      }
+    ]
+  }
+}

@@ -10,16 +10,17 @@ export interface AgentRun {
   executions: Array<{ id: string; version: string; result: JsonObject }>;
   metrics: { turns: number; inputTokens: number | null; outputTokens: number | null; firstResultMs: number | null };
 }
-export async function runAgent(options: { runtime: Runtime; caller: Caller; taskId: string; model: LanguageModel; prompt: string; maxTurns?: number }): Promise<AgentRun> {
+export async function runAgent(options: { runtime: Runtime; caller: Caller; taskId: string; model: LanguageModel; prompt: string; maxTurns?: number;
+  history?: ModelMessage[]; signal?: AbortSignal }): Promise<AgentRun> {
   const start = performance.now();
   return options.runtime.task(options.caller, options.taskId, async task => {
     const candidates = await task.search(options.prompt);
     if (!candidates.length) fail('not_found');
     let selected: SelectedTool | undefined;
     const executions: AgentRun['executions'] = [];
-    const messages: ModelMessage[] = [{ role: 'user', content: options.prompt }];
+    const messages: ModelMessage[] = [...structuredClone(options.history ?? []), { role: 'user', content: options.prompt }];
     const metrics: AgentRun['metrics'] = { turns: 0, inputTokens: 0, outputTokens: 0, firstResultMs: null };
-    const instructions = `Choose the approved capability that answers the request. Select its exact id and version, then call the ready tool. Report only observed results. Use digits for amounts and day counts. Candidates follow.\n${JSON.stringify(candidates)}`;
+    const instructions = `Choose the approved capability that answers the request. Select its exact id and version, then call the ready tool. Reuse unambiguous resource IDs from the conversation; ask for any missing required input. Never invent input values. Report only observed results. Use digits for amounts and day counts. Candidates follow.\n${JSON.stringify(candidates)}`;
     try {
       for (let turn = 0; turn < (options.maxTurns ?? 6); turn++) {
         const tools: ToolSet = selected ? {
@@ -27,6 +28,7 @@ export async function runAgent(options: { runtime: Runtime; caller: Caller; task
             description: selected.definition.description,
             inputSchema: jsonSchema(selected.definition.inputSchema),
             execute: async args => {
+              options.signal?.throwIfAborted();
               const result = await selected!.call(args);
               executions.push({ id: selected!.id, version: selected!.version, result });
               metrics.firstResultMs ??= performance.now() - start;
@@ -38,13 +40,15 @@ export async function runAgent(options: { runtime: Runtime; caller: Caller; task
             description: 'Select an exact capability from the permitted candidates. Setup runs before it becomes callable.',
             inputSchema: z.strictObject({ id: z.string(), version: z.string() }),
             execute: async ({ id, version }) => {
+              options.signal?.throwIfAborted();
               if (!candidates.some(candidate => candidate.id === id && candidate.version === version)) fail('denied');
               selected = await task.select(id, version);
               return { ready: true, id, version };
             },
           }),
         };
-        const result = await generateText({ model: options.model, instructions, messages, tools, maxRetries: 0 });
+        const result = await generateText({ model: options.model, instructions, messages, tools, maxRetries: 0,
+          ...(options.signal ? { abortSignal: options.signal } : {}) });
         const toolFailure = result.content.find(part => part.type === 'tool-error');
         if (toolFailure) throw new ToolError(safeCode(toolFailure.error, 'invalid_arguments'));
         metrics.turns++;

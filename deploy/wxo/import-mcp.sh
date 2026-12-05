@@ -56,7 +56,7 @@ if [[ "$existing" == yes ]]; then
 else
   orchestrate toolkits add --kind mcp --name "$toolkit" --description "$description" \
     --package-root "$bundle" --language node --command '["node", "scripts/wxo-mcp.js"]' \
-    --tools 'search_tools,describe_tool,run_tool'
+    --tools 'search_tools,describe_tool,prepare_tool'
 fi
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT

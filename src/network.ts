@@ -1,20 +1,24 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { fail, safeCode, ToolError } from './domain.ts';
+import type { HttpAuthentication } from './domain.ts';
 
 export interface NetworkLimits { timeoutMs: number; maxResponseBytes: number }
 export const defaultLimits: NetworkLimits = { timeoutMs: 10_000, maxResponseBytes: 1_048_576 };
 
-export function strictFetch(endpoint: string, secret: string, limits: NetworkLimits = defaultLimits, allowEventStream = false): typeof fetch {
+export function strictFetch(endpoint: string, secret: string, limits: NetworkLimits = defaultLimits, allowEventStream = false,
+  authentication?: HttpAuthentication): typeof fetch {
   const approved = new URL(endpoint);
-  if (approved.protocol !== 'https:' || approved.username || approved.password || approved.hash || !secret || /[\r\n]/.test(secret)) fail('unsafe_destination');
+  if (approved.protocol !== 'https:' || approved.username || approved.password || approved.hash
+    || authentication?.type !== 'none' && !secret || /[\r\n]/.test(secret)) fail('unsafe_destination');
   return async (input, init) => {
     try {
       const target = new URL(input instanceof Request ? input.url : input.toString());
       if (target.href !== approved.href) fail('unsafe_destination');
       const headers = new Headers(input instanceof Request ? input.headers : undefined);
       new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
-      headers.set('Authorization', `Bearer ${secret}`);
+      if (authentication?.type === 'api_key') headers.set(authentication.header, secret);
+      else if (authentication?.type !== 'none') headers.set('Authorization', `Bearer ${secret}`);
       const signals = [AbortSignal.timeout(limits.timeoutMs)];
       if (init?.signal) signals.push(init.signal);
       if (input instanceof Request && input.signal) signals.push(input.signal);
@@ -59,8 +63,9 @@ export function strictFetch(endpoint: string, secret: string, limits: NetworkLim
   };
 }
 
-export async function fetchJson(endpoint: string, secret: string, limits?: NetworkLimits): Promise<unknown> {
-  const response = await strictFetch(endpoint, secret, limits)(endpoint, { method: 'GET' });
+export async function fetchJson(endpoint: string, secret: string, limits?: NetworkLimits, authentication?: HttpAuthentication,
+  init: RequestInit = { method: 'GET' }): Promise<unknown> {
+  const response = await strictFetch(endpoint, secret, limits, false, authentication)(endpoint, init);
   if (!response.ok) { await response.body?.cancel(); fail('provider_unavailable'); }
   try { return await response.json(); } catch (error) { throw new ToolError(safeCode(error, 'provider_unavailable')); }
 }

@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 
 const { createWebServer } = await import(new URL('../web/server.mjs', import.meta.url).href);
+const { createAgentClient } = await import(new URL('../web/watsonx.mjs', import.meta.url).href);
 const { createChatMarkdown } = await import(new URL('../web/chat-markdown.mjs', import.meta.url).href);
 const { default: MarkdownIt } = await import(import.meta.resolve('markdown-it/browser'));
 const agentId = '3b798854-1584-4f16-a88c-902ba4986acc';
@@ -17,15 +18,16 @@ const liveEnv = {
 };
 
 async function start(env: Record<string, string>, upstream?: typeof fetch) {
-  const { server } = await createWebServer(env, upstream ? { fetch: upstream } : undefined);
+  // Keep transport/session tests independent of the production UTCP agent loop.
+  const { server } = await createWebServer(env, upstream ? { agentClient: createAgentClient(env, { fetch: upstream }) } : undefined);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
   return {
     origin,
-    async chat(body: unknown, requestOrigin = origin) {
+    async chat(body: unknown, requestOrigin = origin, accept = 'application/json') {
       return fetch(`${origin}/api/chat`, {
-        method: 'POST', headers: { Origin: requestOrigin, 'Content-Type': 'application/json' },
+        method: 'POST', headers: { Origin: requestOrigin, 'Content-Type': 'application/json', Accept: accept },
         body: JSON.stringify(body),
       });
     },
@@ -53,13 +55,14 @@ test('chat Markdown renders the agent format and treats embedded HTML as text', 
   assert.doesNotMatch(reply, /<img\b|href="file:/);
 });
 
-test('web preview serves the chat and placeholder and prevents cross-origin requests', async () => {
+test('web preview serves the chat and flow visualization and prevents cross-origin requests', async () => {
   const app = await start({});
   try {
     const page = await fetch(app.origin).then(response => response.text());
     assert.match(page, /Billing assistant/);
     assert.match(page, /Flow visualization/);
-    for (const path of ['/chat-markdown.mjs', '/vendor/markdown-it.mjs']) {
+    assert.doesNotMatch(page, /Placeholder/);
+    for (const path of ['/chat-markdown.mjs', '/vendor/markdown-it.mjs', '/flow.js']) {
       const asset = await fetch(`${app.origin}${path}`);
       assert.equal(asset.status, 200);
       assert.match(asset.headers.get('Content-Type') ?? '', /^text\/javascript/);
@@ -238,5 +241,200 @@ test('preview resolves customer and invoice follow-ups from the same conversatio
     assert.match(unknown.answer, /unavailable/);
     const noInvoice = await app.chat({ message: 'Payment history for this invoice', conversationId: first.conversationId }).then(response => response.json());
     assert.match(noInvoice.answer, /Supply an invoice ID/);
+  } finally { await app.close(); }
+});
+
+const { createFlowTrace } = await import(new URL('../web/flow.mjs', import.meta.url).href);
+const { readChatStream } = await import(new URL('../web/public/flow.js', import.meta.url).href);
+const streamingAccept = 'application/x-ndjson';
+const encoder = new TextEncoder();
+const sse = (object: string, delta: unknown) => `event: ${object}\r\ndata: ${JSON.stringify({ object, thread_id: 'stream-thread', choices: [{ delta }] })}\r\n\r\n`;
+
+test('flow tracing routes discovery to MCP, direct calls to tools, and keeps payloads private', () => {
+  const events: any[] = [];
+  const trace = createFlowTrace((event: unknown) => events.push(event));
+  trace.step({ type: 'thinking', content: 'private reasoning' });
+  trace.step({ type: 'tool_calls', tool_calls: [
+    { id: 'upstream-1', name: 'billing__search_tools', args: { query: 'private query' } },
+    { id: 'upstream-2', name: 'tool_manager_lookup_sample_invoice', args: { invoice_id: 'private invoice' } },
+    { id: 'upstream-3', name: 'run_tool', args: { id: 'billing.lookup_invoice' } },
+  ] });
+  trace.step({ type: 'tool_response', tool_call_id: 'unknown', content: 'ignored' });
+  trace.step({ type: 'tool_response', tool_call_id: 'upstream-2', content: '{"ok":false,"secret":"private result"}' });
+  trace.step({ type: 'tool_response', tool_call_id: 'upstream-1', content: 'private result' });
+  trace.step({ type: 'tool_response', tool_call_id: 'upstream-1' });
+  assert.equal(trace.finish(), 3);
+  assert.deepEqual(events.map(event => [event.to, event.status]), [
+    ['mcp', 'running'], ['tool', 'running'], ['mcp', 'running'], ['tool', 'failed'], ['mcp', 'completed'], ['mcp', 'unconfirmed'],
+  ]);
+  assert.doesNotMatch(JSON.stringify(events), /private|upstream|reasoning|invoice_id/);
+});
+
+test('chat streams call starts before upstream finishes, then correlated returns and the answer', async () => {
+  let upstream!: ReadableStreamDefaultController<Uint8Array>;
+  let requestBody: any;
+  const app = await start(liveEnv, async (input, init) => {
+    if (String(input) === authUrl) return Response.json({ token, expires_in: 7200 });
+    requestBody = JSON.parse(String(init?.body));
+    return new Response(new ReadableStream({ start(controller) {
+      upstream = controller;
+      controller.enqueue(encoder.encode(sse('thread.run.step.delta', { step_details: {
+        type: 'tool_calls', tool_calls: [{ id: 'private-upstream-id', name: 'search_tools', args: { query: 'private-query' } }],
+      } })));
+    } }), { headers: { 'content-type': 'text/event-stream' } });
+  });
+  try {
+    const response = await app.chat({ message: 'Invoice 123' }, app.origin, streamingAccept);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type')!, /application\/x-ndjson/);
+    const observed: any[] = [];
+    let sawStart!: () => void;
+    const started = new Promise<void>(resolve => { sawStart = resolve; });
+    const completion = readChatStream(response, (event: any) => {
+      observed.push(event);
+      if (event.type === 'flow' && event.status === 'running') sawStart();
+    });
+    await started;
+    assert.deepEqual(requestBody, { messages: [{ role: 'user', content: 'Invoice 123' }], stream: true });
+    assert.equal(observed.some(event => event.type === 'complete'), false);
+    // Split CRLF and a UTF-8 character across chunks to exercise incremental framing.
+    const rest = encoder.encode(
+      sse('thread.run.step.delta', { step_details: { type: 'thinking', content: 'private-thought' } }) +
+      sse('thread.run.step.delta', { step_details: { type: 'tool_response', tool_call_id: 'private-upstream-id', content: 'private-result' } }) +
+      sse('thread.run.step.delta', { step_details: { type: 'tool_calls', tool_calls: [{ id: 'call-2', name: 'lookup_invoice' }] } }) +
+      sse('thread.run.step.delta', { step_details: { type: 'tool_response', tool_call_id: 'call-2', content: '{}' } }) +
+      sse('thread.message.delta', { content: 'Invoice ' }) + sse('thread.message.delta', { content: '€125.50' }) + 'data: [DONE]\r\n\r\n');
+    for (let offset = 0; offset < rest.length; offset += 7) upstream.enqueue(rest.slice(offset, offset + 7));
+    upstream.close();
+    const result = await completion;
+    assert.equal(result.answer, 'Invoice €125.50');
+    assert.match(result.conversationId, /^[a-f\d-]{36}$/);
+    const calls = observed.filter(event => event.type === 'flow');
+    assert.deepEqual(calls.map(event => [event.to, event.status]), [['mcp', 'running'], ['mcp', 'completed'], ['tool', 'running'], ['tool', 'completed']]);
+    assert.equal(calls[0].id, calls[1].id);
+    assert.equal(calls[2].id, calls[3].id);
+    assert.doesNotMatch(JSON.stringify(observed), /private-|stream-thread|fixture-service|fixture-wxo/);
+  } finally { await app.close(); }
+});
+
+test('streaming keeps JSON-only upstreams compatible and reports absent tool tracing honestly', async () => {
+  const app = await start(liveEnv, async input => String(input) === authUrl
+    ? Response.json({ token, expires_in: 7200 }) : Response.json({ choices: [{ message: { content: 'Answer only' } }] }));
+  try {
+    const events: any[] = [];
+    const result = await readChatStream(await app.chat({ message: 'Hello' }, app.origin, streamingAccept), (event: any) => events.push(event));
+    assert.equal(result.answer, 'Answer only');
+    assert.equal(events.some(event => event.type === 'flow'), false);
+    assert.match(events.findLast(event => event.type === 'status').label, /no tool trace/);
+  } finally { await app.close(); }
+});
+
+test('real WxO event shape uses the completed answer and leaves unreported tool returns unconfirmed', async () => {
+  const completion = { object: 'thread.message.completed', thread_id: 'stream-thread',
+    choices: [{ message: { role: 'assistant', content: 'Invoice 123 has 125.50 USD due.' } }] };
+  const app = await start(liveEnv, async input => String(input) === authUrl
+    ? Response.json({ token, expires_in: 7200 }) : new Response(
+      sse('thread.message.delta', { content: 'Let me look that up.' }) +
+      sse('thread.run.step.delta', { step_details: { type: 'tool_calls', content: '', tool_calls: [{ id: 'call-1', name: 'search_tools' }] } }) +
+      sse('thread.run.step.delta', { step_details: { type: 'tool_calls', content: '', tool_calls: [{ id: 'call-2', name: 'run_tool' }] } }) +
+      sse('thread.message.delta', { content: 'Invoice 123 has 125.50 USD due.' }) +
+      `data: ${JSON.stringify(completion)}\n\n`, { headers: { 'content-type': 'text/event-stream' } }));
+  try {
+    const events: any[] = [];
+    const reply = await readChatStream(await app.chat({ message: 'Invoice 123' }, app.origin, streamingAccept), (event: any) => events.push(event));
+    assert.equal(reply.answer, 'Invoice 123 has 125.50 USD due.');
+    assert.deepEqual(events.filter(event => event.type === 'flow').map(event => [event.label, event.status]), [
+      ['search_tools', 'running'], ['run_tool', 'running'], ['search_tools', 'unconfirmed'], ['run_tool', 'unconfirmed'],
+    ]);
+  } finally { await app.close(); }
+});
+
+test('streaming rejects credential echoes, upstream failures, and malformed streams without leaking them', async () => {
+  for (const invalid of [
+    sse('thread.run.step.delta', { step_details: { type: 'tool_calls', tool_calls: [{ id: 'call-1', name: token }] } }),
+    'data: {invalid}\n\n',
+    sse('thread.run.failed', { content: 'upstream-error-private' }),
+    sse('thread.message.delta', { content: key.slice(0, 8) }) + sse('thread.message.delta', { content: key.slice(8) }),
+  ]) {
+    const app = await start(liveEnv, async input => String(input) === authUrl
+      ? Response.json({ token, expires_in: 7200 }) : new Response(invalid, { headers: { 'content-type': 'text/event-stream' } }));
+    try {
+      const response = await app.chat({ message: 'Hello' }, app.origin, streamingAccept);
+      const body = await response.text();
+      assert.match(body, /"type":"error"/);
+      assert.doesNotMatch(body, /"type":"complete"|fixture-wxo|fixture-service|upstream-error-private|stream-thread/);
+    } finally { await app.close(); }
+  }
+});
+
+test('preview stream explicitly identifies its simulation and preserves follow-up conversations', async () => {
+  const app = await start({});
+  try {
+    const events: any[] = [];
+    const first = await readChatStream(await app.chat({ message: 'Invoice 123' }, app.origin, streamingAccept), (event: any) => events.push(event));
+    assert.match(first.answer, /125\.50/);
+    assert.match(events[0].label, /simulated/);
+    assert.equal(events[0].source, 'preview');
+    assert.deepEqual(events.filter(event => event.type === 'flow' && event.status === 'running').map(event => event.to), ['mcp', 'mcp', 'tool']);
+    const followup = await app.chat({ message: 'Payment history for this invoice', conversationId: first.conversationId }).then(response => response.json());
+    assert.match(followup.answer, /74\.50/);
+  } finally { await app.close(); }
+});
+
+test('browser stream reader handles split Unicode and rejects missing completion or in-stream errors', async () => {
+  const bytes = encoder.encode(JSON.stringify({ type: 'complete', answer: '€125.50', conversationId: agentId }));
+  const response = new Response(new ReadableStream({ start(controller) {
+    for (const byte of bytes) controller.enqueue(new Uint8Array([byte]));
+    controller.close();
+  } }), { headers: { 'content-type': streamingAccept } });
+  assert.equal((await readChatStream(response, () => {})).answer, '€125.50');
+  for (const body of ['{"type":"status"}\n', '{"type":"error","error":"Try again"}\n']) {
+    await assert.rejects(readChatStream(new Response(body, { headers: { 'content-type': streamingAccept } }), () => {}));
+  }
+});
+
+test('disconnecting a browser stream cancels the upstream reader', async () => {
+  let cancelled!: () => void;
+  const cancellation = new Promise<void>(resolve => { cancelled = resolve; });
+  const app = await start(liveEnv, async input => String(input) === authUrl
+    ? Response.json({ token, expires_in: 7200 }) : new Response(new ReadableStream({
+      start(controller) { controller.enqueue(encoder.encode(sse('thread.run.step.delta', { step_details: {
+        type: 'tool_calls', tool_calls: [{ id: 'call-1', name: 'search_tools' }],
+      } }))); },
+      cancel() { cancelled(); },
+    }), { headers: { 'content-type': 'text/event-stream' } }));
+  const abort = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const response = await fetch(`${app.origin}/api/chat`, { method: 'POST', signal: abort.signal,
+      headers: { Origin: app.origin, 'Content-Type': 'application/json', Accept: streamingAccept }, body: JSON.stringify({ message: 'Hello' }) });
+    const reader = response.body!.getReader();
+    await reader.read();
+    abort.abort();
+    await Promise.race([cancellation, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('upstream_not_cancelled')), 2000); })]);
+    await reader.cancel().catch(() => {});
+  } finally { clearTimeout(timer); await app.close(); }
+});
+
+test('simultaneous browser streams keep their calls and threads isolated', async () => {
+  const threads: Array<string | null> = [];
+  const app = await start(liveEnv, async (input, init) => {
+    if (String(input) === authUrl) return Response.json({ token, expires_in: 7200 });
+    const name = JSON.parse(String(init?.body)).messages[0].content === 'Discover' ? 'search_tools' : 'lookup_invoice';
+    threads.push(new Headers(init?.headers).get('X-IBM-THREAD-ID'));
+    return new Response(sse('thread.run.step.delta', { step_details: { type: 'tool_calls', tool_calls: [{ id: 'same-upstream-id', name }] } }) +
+      sse('thread.run.step.delta', { step_details: { type: 'tool_response', tool_call_id: 'same-upstream-id' } }) +
+      sse('thread.message.delta', { content: 'Done' }), { headers: { 'content-type': 'text/event-stream' } });
+  });
+  try {
+    const [discovery, execution] = await Promise.all(['Discover', 'Execute'].map(async message => {
+      const events: any[] = [];
+      const reply = await readChatStream(await app.chat({ message }, app.origin, streamingAccept), (event: any) => events.push(event));
+      return { events: events.filter(event => event.type === 'flow'), reply };
+    }));
+    assert.deepEqual(discovery!.events.map(event => event.to), ['mcp', 'mcp']);
+    assert.deepEqual(execution!.events.map(event => event.to), ['tool', 'tool']);
+    assert.notEqual(discovery!.reply.conversationId, execution!.reply.conversationId);
+    assert.notEqual(threads[0], threads[1]);
   } finally { await app.close(); }
 });

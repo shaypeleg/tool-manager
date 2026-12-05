@@ -1,5 +1,6 @@
 import MarkdownIt from '/vendor/markdown-it.mjs';
 import { createChatMarkdown } from '/chat-markdown.mjs';
+import { createFlowView, readChatStream } from '/flow.js';
 
 const markdown = createChatMarkdown(MarkdownIt);
 const get = id => document.getElementById(id);
@@ -11,6 +12,7 @@ const messages = get('messages');
 const notice = get('notice');
 const welcome = get('welcome');
 const sending = get('sending');
+const flow = createFlowView();
 let pending = false;
 let conversationId;
 
@@ -53,17 +55,19 @@ async function submit(message) {
   const userMessage = appendMessage('user', message);
   input.value = '';
   syncControls();
+  flow.begin();
   try {
     const response = await fetch('/api/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
       body: JSON.stringify({ message, conversationId }),
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
+    if (!response.ok) throw new Error((await response.json()).error);
+    const data = await readChatStream(response, event => flow.receive(event));
     conversationId = data.conversationId;
     appendMessage('assistant', data.answer);
   } catch (error) {
+    flow.fail();
     userMessage.remove();
     welcome.hidden = Boolean(messages.childElementCount);
     input.value = message;
@@ -94,6 +98,7 @@ reset.addEventListener('click', () => {
   welcome.hidden = false;
   input.value = '';
   showError();
+  flow.clear();
   syncControls();
   input.focus();
 });
@@ -103,7 +108,7 @@ try {
   if (!response.ok) throw new Error();
   const { mode } = await response.json();
   get('mode').dataset.mode = mode;
-  get('mode-label').textContent = mode === 'watsonx' ? 'WxO agent configured' : 'Local preview';
+  get('mode-label').textContent = mode === 'watsonx' ? 'WxO · UTCP runtime' : 'Local preview';
 } catch {
   get('mode').dataset.mode = 'offline';
   get('mode-label').textContent = 'Local app unavailable';

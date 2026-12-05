@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { createAgentClient } from './watsonx.mjs';
+import { createRuntimeAgentClient } from './runtime-agent.mjs';
+import { createFlowTrace } from './flow.mjs';
+// Source execution in development; the container ships the compiled modules.
+const { createWebToolManager, ToolManagerError } = await import('../src/tool-manager.ts').catch(error => {
+  if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+  return import('../dist/src/tool-manager.js');
+});
 
 const sessionLifetime = 30 * 60_000;
 const sessionLimit = 64;
@@ -28,7 +34,7 @@ function json(response, status, data) {
   response.end(JSON.stringify(data));
 }
 
-async function readMessage(request) {
+async function readJSON(request, maximum = 24_576) {
   if (request.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     throw new RequestError(415, 'Send the message as JSON.');
   }
@@ -36,7 +42,7 @@ async function readMessage(request) {
   let bytes = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     bytes += chunk.length;
-    if (bytes > 24_576) {
+    if (bytes > maximum) {
       request.resume();
       throw new RequestError(413, 'The message is too long.');
     }
@@ -45,6 +51,11 @@ async function readMessage(request) {
   let data;
   try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
   catch { throw new RequestError(400, 'The message could not be read.'); }
+  return data;
+}
+
+async function readMessage(request) {
+  const data = await readJSON(request);
   const message = typeof data?.message === 'string' ? data.message.trim() : '';
   const conversationId = data?.conversationId;
   if (!message || message.length > 4000 || (conversationId !== undefined &&
@@ -114,7 +125,9 @@ async function previewReply({ messages }) {
 }
 
 export async function createWebServer(env = process.env, dependencies) {
-  const agentClient = createAgentClient(env, dependencies);
+  let manager;
+  const toolManager = () => manager ??= createWebToolManager(env);
+  const agentClient = dependencies?.agentClient ?? await createRuntimeAgentClient(env, dependencies);
   const answerMessage = agentClient ?? previewReply;
   const mode = agentClient ? 'watsonx' : 'preview';
   const sessions = new Map();
@@ -123,6 +136,11 @@ export async function createWebServer(env = process.env, dependencies) {
     ['/', './public/index.html', 'text/html'],
     ['/app.css', './public/app.css', 'text/css'],
     ['/app.js', './public/app.js', 'text/javascript'],
+    ['/flow.js', './public/flow.js', 'text/javascript'],
+    ['/flow.css', './public/flow.css', 'text/css'],
+    ['/tools', './public/tools.html', 'text/html'],
+    ['/tools.css', './public/tools.css', 'text/css'],
+    ['/tools.js', './public/tools.js', 'text/javascript'],
     ['/chat-markdown.mjs', './chat-markdown.mjs', 'text/javascript'],
     ['/vendor/markdown-it.mjs', import.meta.resolve('markdown-it/browser'), 'text/javascript'],
   ].map(async ([url, file, media]) => [url, { data: await readFile(new URL(file, import.meta.url)), media }])));
@@ -140,6 +158,25 @@ export async function createWebServer(env = process.env, dependencies) {
       }
       if (request.method === 'GET' && path === '/healthz') return json(response, 200, { status: 'ok' });
       if (request.method === 'GET' && path === '/api/status') return json(response, 200, { mode });
+      if (request.method === 'GET' && path === '/api/tools/export') {
+        response.setHeader('Content-Disposition', 'attachment; filename="tool-manager.json"');
+        return json(response, 200, toolManager().exportState());
+      }
+      if (path === '/api/tools/manual') {
+        if (request.method !== 'POST') throw new RequestError(405, 'Use POST to load a manual.');
+        if (request.headers.origin !== `http://${host}`) throw new RequestError(403, 'Load manuals from the local app.');
+        return json(response, 200, await toolManager().previewManual(await readJSON(request), env));
+      }
+      if (path === '/api/tools') {
+        if (request.method === 'GET') return json(response, 200, { ...toolManager().snapshot(),
+          scope: 'local' });
+        if (request.method !== 'POST') throw new RequestError(405, 'Use POST to change a tool.');
+        if (request.headers.origin !== `http://${host}`) throw new RequestError(403, 'Make tool changes from the local app.');
+        const change = await readJSON(request, 131_072);
+        if (change?.action === 'save-manual') throw new RequestError(400, 'Import a manual through its URL.');
+        return json(response, 200, change?.action === 'add-manual'
+          ? await toolManager().registerManual(change, env) : toolManager().mutate(change));
+      }
       if (path !== '/api/chat') throw new RequestError(404, 'Page not found.');
       if (request.method !== 'POST') throw new RequestError(405, 'Use POST to send a message.');
       if (request.headers.origin !== `http://${host}`) throw new RequestError(403, 'Send messages from the local chat app.');
@@ -162,26 +199,58 @@ export async function createWebServer(env = process.env, dependencies) {
       activeRequests++;
       const disconnect = new AbortController();
       response.once('close', () => disconnect.abort());
+      const streaming = request.headers.accept?.split(',').some(value => value.trim() === 'application/x-ndjson');
+      const emit = event => {
+        if (streaming && !response.destroyed) response.write(JSON.stringify(event) + '\n');
+      };
+      const trace = createFlowTrace(emit);
+      if (streaming) {
+        response.writeHead(200, { ...securityHeaders, 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no' });
+        emit({ type: 'status', state: 'running', source: mode, label: mode === 'preview' ? 'Local preview · simulated flow' : 'Waiting for agent activity' });
+      }
       try {
         const messages = [...session.messages, { role: 'user', content: message }];
-        const reply = await answerMessage({ messages, threadId: session.threadId, signal: disconnect.signal });
+        if (streaming && mode === 'preview') {
+          // Preview generates sample text locally; these events are explicitly simulated.
+          const { setTimeout: delay } = await import('node:timers/promises');
+          for (const [index, name] of ['search_tools', 'describe_tool', 'sample_reply'].entries()) {
+            trace.step({ type: 'tool_calls', tool_calls: [{ id: String(index), name }] });
+            await delay(220, undefined, { signal: disconnect.signal });
+            trace.step({ type: 'tool_response', tool_call_id: String(index) });
+          }
+        }
+        const reply = await answerMessage({ messages, threadId: session.threadId, signal: disconnect.signal,
+          ...(streaming && agentClient ? { onEvent: details => trace.step(details) } : {}) });
+        const callCount = trace.finish();
         session.messages = [...messages, { role: 'assistant', content: reply.answer }];
         session.threadId = reply.threadId;
         session.expiresAt = Date.now() + sessionLifetime;
-        json(response, 200, { conversationId: id, answer: reply.answer });
+        const result = { conversationId: id, answer: reply.answer };
+        if (streaming) {
+          emit({ type: 'status', state: 'completed', source: mode, label: mode === 'preview' ? 'Simulated flow complete'
+            : callCount ? 'Flow complete' : 'Agent replied · no tool trace provided' });
+          emit({ type: 'complete', ...result });
+          response.end();
+        } else json(response, 200, result);
       } catch {
         if (!existing) sessions.delete(id);
-        if (!response.destroyed) json(response, 502, { error: 'WxO could not answer. Check the configured agent or try again.' });
+        trace.finish(true);
+        if (!response.destroyed) {
+          const error = 'The agent could not finish. Check model settings, tool availability and access, then try again.';
+          if (streaming) { emit({ type: 'error', error }); response.end(); }
+          else json(response, 502, { error });
+        }
       } finally {
         activeRequests--;
         session.pending = false;
       }
     } catch (error) {
       if (response.destroyed) return;
-      if (error instanceof RequestError) json(response, error.status, { error: error.message });
+      if (error instanceof RequestError || error instanceof ToolManagerError) json(response, error.status, { error: error.message });
       else json(response, 500, { error: 'The local app could not complete the request.' });
     }
   });
+  server.once('close', () => { void agentClient?.close?.(); });
   return { server, mode };
 }
 

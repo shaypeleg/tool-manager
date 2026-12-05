@@ -4,6 +4,7 @@ import { canonical, fail, safeCode, ToolError } from './domain.ts';
 import type { ApprovedTool, JsonObject } from './domain.ts';
 import { fetchJson, openMcp } from './network.ts';
 import type { NetworkLimits } from './network.ts';
+import { parseManualTool } from './utcp.ts';
 
 export interface Provider {
   compare(): Promise<void>;
@@ -16,14 +17,18 @@ export async function openProvider(tool: ApprovedTool, secret: string, dirty: ()
     const target = tool.target;
     return {
       async compare() {
+        if (!target.manual) return;
         try {
           const manual = z.object({ manual_version: z.string(), utcp_version: z.string(), tools: z.array(z.object({
             name: z.string(), description: z.string(), inputs: z.unknown(), outputs: z.unknown(), tool_call_template: z.unknown(),
-          })) }).parse(await fetchJson(target.manual, secret, limits));
+          })) }).parse(await fetchJson(target.manual, target.manualAuthentication?.type === 'none' ? '' : secret, limits,
+            target.manualAuthentication ?? tool.credential.authentication));
           const advertised = manual.tools.find(value => value.name === tool.definition.name);
-          const expected = { name: tool.definition.name, description: tool.definition.description,
-            inputs: tool.definition.inputSchema, outputs: tool.definition.outputSchema, tool_call_template: target.callTemplate };
-          if (!advertised || canonical(advertised) !== canonical(expected)) fail('definition_mismatch');
+          if (!advertised) fail('definition_mismatch');
+          try {
+            const actual = parseManualTool(advertised);
+            if (canonical(actual.definition) !== canonical(tool.definition) || canonical(actual.template) !== canonical(target.callTemplate)) fail('definition_mismatch');
+          } catch { fail('definition_mismatch'); }
         } catch (error) { throw new ToolError(safeCode(error, 'metadata_unavailable')); }
       },
       async call(args) {
@@ -37,13 +42,32 @@ export async function openProvider(tool: ApprovedTool, secret: string, dirty: ()
         });
         const url = new URL(destination);
         if (url.origin !== new URL(tool.credential.audience).origin) fail('unsafe_destination');
+        const template = target.callTemplate;
+        const headers = new Headers(template.headers);
+        for (const key of template.header_fields ?? []) {
+          used.add(key);
+          if (args[key] === undefined) continue;
+          if (typeof args[key] !== 'string' && typeof args[key] !== 'number' && typeof args[key] !== 'boolean') fail('invalid_arguments');
+          const value = String(args[key]);
+          if (/[\r\n]/.test(value)) fail('invalid_arguments');
+          headers.set(key, value);
+        }
+        const body: JsonObject = {};
+        if (template.body_field) used.add(template.body_field);
         for (const [key, value] of Object.entries(args)) {
           if (!used.has(key)) {
+            if (template.http_method === 'POST' && !template.body_field) { body[key] = value; continue; }
             if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') fail('invalid_arguments');
             url.searchParams.set(key, String(value));
           }
         }
-        return fetchJson(url.href, secret, limits);
+        const init: RequestInit = { method: template.http_method, headers };
+        if (template.http_method === 'POST') {
+          headers.set('Content-Type', 'application/json');
+          const payload = template.body_field ? args[template.body_field] : body;
+          if (payload !== undefined) init.body = JSON.stringify(payload);
+        }
+        return fetchJson(url.href, secret, limits, tool.credential.authentication, init);
       },
       async close() {},
     };
