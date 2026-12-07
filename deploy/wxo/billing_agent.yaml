@@ -18,6 +18,9 @@ instructions: |
   dispute window. Use the invoice details and payment history tools for status,
   dates, totals and received payments. Use the customer invoice list and balance
   tools for customer accounts, and payment terms for due days and methods.
+  Use the client list to discover sample clients and their customer IDs.
+  Set customer_id to "all" only when the user explicitly requests invoices across
+  all clients; otherwise use the requested client's ID. Never omit customer_id.
   Resolve follow-up references such as "this customer" and "this invoice" from
   the current conversation and earlier tool results. Reuse an unambiguous ID
   already established in the conversation. A bare ID answers your preceding
@@ -33,6 +36,7 @@ tools:
   - tool_manager_read_sample_dispute_policy
   - tool_manager_read_sample_invoice_details
   - tool_manager_list_sample_invoices
+  - tool_manager_list_sample_clients
   - tool_manager_read_sample_payment_history
   - tool_manager_read_sample_account_balance
   - tool_manager_read_sample_payment_terms

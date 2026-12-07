@@ -21,8 +21,8 @@ test('UTCP registry persists enable, disable, remove and restore without changin
   try {
     const manager = createToolManager(reviewed, file);
     const initial = manager.snapshot();
-    assert.equal(initial.tools.length, 5);
-    assert.equal(initial.endpoints.length, 7);
+    assert.equal(initial.tools.length, 6);
+    assert.equal(initial.endpoints.length, 8);
     assert.equal(initial.tools.some(tool => tool.name === 'check_date'), false);
     let revision = 0;
     const change = (action: string) => manager.mutate({ action, id: 'billing.lookup_invoice', version: '1.2', revision: revision++ });

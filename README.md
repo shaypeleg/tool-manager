@@ -2,11 +2,21 @@
 
 Tool Server Manager is a tool discovery service and prototype agent SDK. It helps an agent find suitable tools, connect to approved versions, and execute calls through UTCP or MCP.
 
+The billing simulation includes five clients (IDs `456`–`460`) with four invoices each (IDs `123`–`142`). Invoice `123` retains its original USD 125.50 amount due. Ask “List all clients”, “List invoices for client 457”, or “List all invoices for all clients”. Invoice listing requires an explicit `customer_id`: a specific ID or `"all"`; omitting it is invalid. The client list provides names and IDs. Balances, invoice details and payment histories use the same simulation data. Payments remain simulations and do not change the fixture data.
+
 **Local prototype.** The repository includes authenticated MCP discovery, a task-scoped runtime, standalone HTTPS billing fixtures, and a thin agent CLI with configurable OpenAI-compatible model access. SDK interfaces remain provisional. Live model selection measurements and pilot deployment remain outstanding.
 
 The design documentation captures the discussion on December 4, 2026. [Decisions and open questions](docs/decisions.md) distinguish explicit requirements from working proposals. [Run the prototype](docs/run-prototype.md) for local commands and verification limits.
 
-## Run locally
+## Run locally or in Code Engine
+
+`./deploy.sh` offers **Local (Podman)** or **Remote (IBM Cloud Code Engine)** in an interactive terminal. For scripts, use `./deploy.sh --target local --foreground` or `./deploy.sh --target remote`. The local target delegates to the existing WxO launcher and retains its options. The remote target reads the current backend settings from `.env` and cloud-specific settings from `.env.codeengine`; it does not rewrite the local backend configuration.
+
+Code Engine setup uses an authenticated IBM Cloud CLI with the `code-engine` plugin and the existing WxO ADK profile. Copy `.env.codeengine.example` to `.env.codeengine` to choose a region, project, and app. Missing projects are created. Runtime credentials are stored in a scoped Code Engine secret, never in the source image. Build uploads contain only the required source folders and exclude environment files, private keys, and symlinks. The remote demo is public, scales from 0 to 1 instance, and uses temporary chat and registry state. Real API registration is disabled in this public mode; sample endpoint controls remain available. The existing local setup retains full registration support.
+
+The remote deployment registers a separate `tool_manager_client_codeengine` external agent for observability, preserving the hosted billing demo agents and the configured WxO model. AI SDK model calls and MCP/UTCP runtime activities are exported together as OTLP traces. The browser remains public; the machine-to-machine external-agent endpoint uses a generated secret token. Prompts and replies are omitted from traces by default. Set `TOOL_MANAGER_TRACE_CAPTURE_CONTENT=1` in `.env.codeengine` to record them. Tracing identities, the remote URL, and generated credentials are saved in the ignored `.env.codeengine` file. Rotate any credential previously shared in chat.
+
+View runs in WxO agent analytics under **Tool Manager client (Code Engine) → Conversations**. The script discovers tenant routing from the instance's existing model traces; if trace search is restricted, set `TOOL_MANAGER_WATSONX_TENANT_ID` from the instance's About page. A service key's account ID can differ from the instance owner's account ID.
 
 Run `npm run web` for the browser chat at `http://127.0.0.1:8080`. Configure `TOOL_MANAGER_WATSONX_URL`, `TOOL_MANAGER_WATSONX_API_KEY`, and `TOOL_MANAGER_WATSONX_MODEL` in `.env`. The launcher starts local MCP discovery and HTTPS providers, then runs the client agent with WxO model inference and direct UTCP execution. Use `TOOL_MANAGER_START_SERVICES=0` to attach to existing services. Without model settings the chat remains a labeled local preview.
 
@@ -34,6 +44,8 @@ The start command prepares missing local configuration, starts discovery and the
 ## Live flow visualization
 
 The chat's Agent flow pane shows Agent, MCP discovery, and Tool endpoint. Actual client-runtime calls animate toward their destination and returns animate back. Labels show the operation and state, and the activity list retains call outcomes and elapsed time. UTCP calls bypass MCP, which is dimmed when it is outside the current flow. Motion pauses offscreen and respects reduced-motion preferences.
+
+Each activity includes a runtime-supplied reason, such as refreshing expired discovery metadata or using a cached tool for direct execution. The call counter also shows total measured round-trip latency: the sum of discovery and tool call durations, excluding LLM processing and gaps between calls. Concurrent durations are added together; calls without a measured return remain explicitly unmeasured.
 
 The browser uses the SDK agent loop with the configured WxO model gateway. MCP exposes `search_tools`, `describe_tool`, and `prepare_tool` for discovery and approved connection metadata. It exposes no execution service. The client validates permissions, reads a UTCP manual when present, and calls the selected HTTPS endpoint directly. Only call metadata enters the flow stream; arguments, result bodies, credentials and thinking content are excluded. Local preview uses an explicitly labeled simulated sequence. Existing JSON clients of `/api/chat` continue to work.
 

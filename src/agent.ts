@@ -1,5 +1,5 @@
 import { dynamicTool, generateText, jsonSchema, tool } from 'ai';
-import type { LanguageModel, ModelMessage, ToolSet } from 'ai';
+import type { LanguageModel, ModelMessage, Telemetry, ToolSet } from 'ai';
 import { z } from 'zod';
 import { fail, safeCode, ToolError } from './domain.ts';
 import type { Caller, JsonObject, SelectedTool } from './domain.ts';
@@ -11,7 +11,7 @@ export interface AgentRun {
   metrics: { turns: number; inputTokens: number | null; outputTokens: number | null; firstResultMs: number | null };
 }
 export async function runAgent(options: { runtime: Runtime; caller: Caller; taskId: string; model: LanguageModel; prompt: string; maxTurns?: number;
-  history?: ModelMessage[]; signal?: AbortSignal }): Promise<AgentRun> {
+  history?: ModelMessage[]; signal?: AbortSignal; telemetry?: Telemetry }): Promise<AgentRun> {
   const start = performance.now();
   return options.runtime.task(options.caller, options.taskId, async task => {
     const candidates = await task.search(options.prompt);
@@ -50,6 +50,7 @@ Candidates follow.\n${JSON.stringify(candidates)}`;
           }),
         };
         const result = await generateText({ model: options.model, instructions, messages, tools, maxRetries: 0,
+          ...(options.telemetry ? { telemetry: { integrations: options.telemetry, recordInputs: false, recordOutputs: false } } : {}),
           ...(options.signal ? { abortSignal: options.signal } : {}) });
         const toolFailure = result.content.find(part => part.type === 'tool-error');
         if (toolFailure) throw new ToolError(safeCode(toolFailure.error, 'invalid_arguments'));

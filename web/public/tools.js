@@ -49,8 +49,11 @@ async function load() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not load tools. Refresh to try again.');
     registry = data;
+    for (const option of $('source').options) option.disabled = registry.scope === 'public-demo' && option.value !== 'fixture';
     $('error-banner').hidden = true;
-    $('scope-note').textContent = registry.scope === 'remote'
+    $('scope-note').textContent = registry.scope === 'public-demo'
+      ? 'Public demo: sample endpoints only. Changes and chats reset when the server restarts.'
+      : registry.scope === 'remote'
       ? 'Saved locally. To update the hosted WxO agent, refresh its MCP bundle. Fake endpoints keep running.'
       : 'Saved changes apply to local discovery immediately. Fake endpoints keep running.';
     $('registration-note').textContent = registry.scope === 'remote'
@@ -119,12 +122,12 @@ function setView(next) {
 function openAdd(endpointName = '') {
   $('add-form').reset();
   clearManual();
-  $('source').value = endpointName ? 'fixture' : 'manual';
+  $('source').value = endpointName || registry.scope === 'public-demo' ? 'fixture' : 'manual';
   $('registration').hidden = false;
   $('endpoint').value = endpointName;
   updateSource();
   updatePreview();
-  (endpointName ? $('tool-id') : $('manual-url')).focus();
+  (endpointName ? $('tool-id') : registry.scope === 'public-demo' ? $('endpoint') : $('manual-url')).focus();
   $('registration').scrollIntoView({ behavior: 'instant', block: 'nearest' });
 }
 function populateEndpoints() {

@@ -5,7 +5,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js';
 import type { Definition, JsonObject, JsonSchema } from '../domain.ts';
 import { validator } from '../catalog.ts';
-import { additionalBillingTools, optionalUtcpTools } from './billing.ts';
+import { additionalBillingTools, optionalUtcpTools, sampleInvoices } from './billing.ts';
 
 export interface BillingManual {
   manual_version: string;
@@ -33,7 +33,10 @@ export function createBillingDefinitions(origin: string): { invoiceManual: Billi
   }
   return definitions;
 }
-export function invoiceResult(invoiceId: string): JsonObject { return { invoice_id: invoiceId, amount_due: 125.5, currency: 'USD' }; }
+export function invoiceResult(invoiceId: string): JsonObject | undefined {
+  const invoice = sampleInvoices.find(value => value.invoice_id === invoiceId);
+  return invoice ? { invoice_id: invoice.invoice_id, amount_due: invoice.amount_due, currency: invoice.currency } : undefined;
+}
 export function policyResult(): JsonObject { return { dispute_days: 30 }; }
 
 interface PolicyOptions {

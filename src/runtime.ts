@@ -25,8 +25,13 @@ interface Connection {
   provider: Provider | undefined;
   initializing: Promise<void>;
 }
+export type RuntimeActivityReason = 'catalog_initial' | 'catalog_expired' | 'catalog_invalidated'
+  | 'tool_initial' | 'approval_expired' | 'approval_invalidated'
+  | 'provider_initial' | 'provider_expired' | 'provider_invalidated'
+  | 'execute_cached' | 'execute_prepared' | 'execute_revalidated';
 export interface RuntimeActivity {
   taskId: string; id: string; label: string; to: 'mcp' | 'tool'; status: 'running' | 'completed' | 'failed';
+  reason?: RuntimeActivityReason; durationMs?: number;
 }
 export interface RuntimeOptions {
   discovery: { url: string; credential(caller: Readonly<Caller>): Promise<string | undefined> };
@@ -39,9 +44,13 @@ export interface RuntimeOptions {
 }
 export function createRuntime(options: RuntimeOptions) {
   let activitySequence = 0;
-  async function observe<T>(context: TaskContext, to: 'mcp' | 'tool', label: string, body: () => Promise<T>): Promise<T> {
-    const activity = { taskId: context.taskId, id: String(++activitySequence), label, to };
-    const emit = (status: RuntimeActivity['status']) => { try { options.onActivity?.({ ...activity, status }); } catch { /* Observers cannot change execution. */ } };
+  async function observe<T>(context: TaskContext, to: 'mcp' | 'tool', label: string, reason: RuntimeActivityReason, body: () => Promise<T>): Promise<T> {
+    const activity = { taskId: context.taskId, id: String(++activitySequence), label, to, reason };
+    const startedAt = performance.now();
+    const emit = (status: RuntimeActivity['status']) => {
+      try { options.onActivity?.({ ...activity, status, ...(status === 'running' ? {} : { durationMs: Math.max(0, performance.now() - startedAt) }) }); }
+      catch { /* Observers cannot change execution. */ }
+    };
     emit('running');
     try { const value = await body(); emit('completed'); return value; }
     catch (error) { emit('failed'); throw error; }
@@ -126,7 +135,7 @@ export function createRuntime(options: RuntimeOptions) {
     checkRestriction(connection);
     try {
       const generation = session.generation;
-      const prepared = await observe(context, 'mcp', 'prepare_tool', () => session.discovery!.prepare(connection.tool.id, connection.tool.version));
+      const prepared = await observe(context, 'mcp', 'prepare_tool', approvalReason(connection), () => session.discovery!.prepare(connection.tool.id, connection.tool.version));
       if (prepared.principal !== session.caller.id) fail('unauthorized');
       if (canonical(prepared.tool) !== canonical(connection.tool)) fail('definition_mismatch');
       checkRestriction(connection);
@@ -144,7 +153,7 @@ export function createRuntime(options: RuntimeOptions) {
     const generation = connection.generation;
     try {
       if (connection.tool.target.protocol === 'utcp' && !connection.tool.target.manual) await connection.provider!.compare();
-      else await observe(context, 'tool', connection.tool.target.protocol === 'utcp' ? 'read_manual' : 'list_tools', () => connection.provider!.compare());
+      else await observe(context, 'tool', connection.tool.target.protocol === 'utcp' ? 'read_manual' : 'list_tools', providerReason(connection), () => connection.provider!.compare());
       checkRestriction(connection);
       if (connection.generation !== generation) fail('admission_changed');
       connection.comparedAt = now();
@@ -182,7 +191,8 @@ export function createRuntime(options: RuntimeOptions) {
                 session.searching ??= (async () => {
                   const generation = session.generation;
                   // search_tools returns the complete visible catalog; ranking stays local.
-                  const candidates = await observe(context, 'mcp', 'search_tools', () => session.discovery!.search(''));
+                  const reason = catalog ? 'catalog_expired' : session.generation ? 'catalog_invalidated' : 'catalog_initial';
+                  const candidates = await observe(context, 'mcp', 'search_tools', reason, () => session.discovery!.search(''));
                   rejectSecrets(candidates);
                   assertOpen();
                   if (generation !== session.generation) return undefined;
@@ -224,6 +234,8 @@ export function createRuntime(options: RuntimeOptions) {
           const key = canonical([id, version]);
           if (retirements.has(key)) fail('retired');
           let connection = session.connections.get(key);
+          let executionReason: RuntimeActivityReason = !connection ? 'execute_prepared'
+            : freshApproval(connection) && freshProvider(connection) ? 'execute_cached' : 'execute_revalidated';
           if (connection?.state.kind === 'blocked') fail(connection.state.code);
           try {
             const generation = session.generation;
@@ -232,7 +244,7 @@ export function createRuntime(options: RuntimeOptions) {
               if (!await permitted(publicCandidate(connection.tool))) fail('denied');
             }
             if (!connection || !freshApproval(connection)) {
-              const prepared = await observe(context, 'mcp', 'prepare_tool', () => session.discovery!.prepare(id, version));
+              const prepared = await observe(context, 'mcp', 'prepare_tool', approvalReason(connection), () => session.discovery!.prepare(id, version));
               const approvedAt = now();
               if (prepared.principal !== caller.id) fail('unauthorized');
               const tool = deepFreeze(parseCatalog({ revision: prepared.revision, tools: [prepared.tool] }).tools[0]!);
@@ -272,9 +284,9 @@ export function createRuntime(options: RuntimeOptions) {
                   assertActive();
                   checkRestriction(bound);
                   if (!await permitted(publicCandidate(bound.tool))) fail('denied');
-                  if (!freshApproval(bound)) await approve(session, bound, context);
+                  if (!freshApproval(bound)) { executionReason = 'execute_revalidated'; await approve(session, bound, context); }
                   const secret = await ensureCredential(bound);
-                  if (!freshProvider(bound)) await verify(bound, context);
+                  if (!freshProvider(bound)) { executionReason = 'execute_revalidated'; await verify(bound, context); }
                   if (bound.secret !== secret) continue;
                   const provider = bound.provider!;
                   const generation = bound.generation;
@@ -287,7 +299,9 @@ export function createRuntime(options: RuntimeOptions) {
                   if (!freshApproval(bound) || !freshProvider(bound) || bound.secret !== secret || bound.provider !== provider || bound.generation !== generation) continue;
                   const secretsAtDispatch = [...knownSecrets];
                   try {
-                    return await observe(context, 'tool', bound.tool.definition.name, async () => {
+                    const reason = executionReason;
+                    executionReason = 'execute_cached';
+                    return await observe(context, 'tool', bound.tool.definition.name, reason, async () => {
                       const result = await provider.call(args);
                       if (!validator(bound.tool.definition.outputSchema)(result)) fail('invalid_result');
                       rejectSecrets(result, secretsAtDispatch);
@@ -380,6 +394,13 @@ export function createRuntime(options: RuntimeOptions) {
       mismatches.clear();
     },
   };
+  function approvalReason(connection?: Connection): RuntimeActivityReason {
+    return !connection ? 'tool_initial' : Number.isFinite(connection.approvedAt) ? 'approval_expired' : 'approval_invalidated';
+  }
+  function providerReason(connection: Connection): RuntimeActivityReason {
+    return connection.comparedGeneration < 0 ? 'provider_initial'
+      : !Number.isFinite(connection.comparedAt) || connection.comparedGeneration !== connection.generation ? 'provider_invalidated' : 'provider_expired';
+  }
   function fresh(approvedAt: number) { const age = now() - approvedAt; return age >= 0 && age < freshnessMs; }
   function freshApproval(connection: Connection) { return fresh(connection.approvedAt); }
   function freshProvider(connection: Connection) {

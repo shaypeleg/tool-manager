@@ -6,6 +6,7 @@
 /.env.*
 *.env
 !/.env.example
+!/.env.codeengine.example
 /secrets/
 /secrets.*
 /.local/

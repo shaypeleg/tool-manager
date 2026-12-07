@@ -139,8 +139,12 @@ test('web preview supports the expanded billing questions and rejects unknown sa
     for (const [message, expected] of [
       ['Show invoice 123 details', /200\.00 USD.*74\.50 USD.*125\.50 USD/],
       ['List invoices for customer 456', /invoice \*\*123\*\*.*2026-12-15/],
+      ['List all clients', /Northstar Studio[\s\S]*Willow Foods/],
+      ['List all invoices', /invoice \*\*142\*\*/],
+      ['List invoices for client 457', /invoice \*\*127\*\*/],
+      ['List invoices', /Select all clients or supply a specific customer ID/],
       ['Show payment history for invoice 123', /74\.50 USD.*2026-11-20/],
-      ['What is the balance for customer 456?', /125\.50 USD.*1/],
+      ['What is the balance for customer 456?', /775\.50 USD.*3/],
       ['What are the payment terms?', /30 days.*bank transfer.*card/],
       ['Invoice 1234', /unavailable/],
       ['Show payment history for invoice 999', /unavailable/],
@@ -220,8 +224,10 @@ test('preview resolves customer and invoice follow-ups from the same conversatio
   try {
     const first = await app.chat({ message: 'list customer 456 invoices' }).then(response => response.json());
     const balance = await app.chat({ message: 'check account balance for this customer', conversationId: first.conversationId }).then(response => response.json());
-    assert.match(balance.answer, /Customer \*\*456\*\* has \*\*125\.50 USD/);
-    const related = await app.chat({ message: 'Payment history for this invoice', conversationId: first.conversationId }).then(response => response.json());
+    assert.match(balance.answer, /Customer \*\*456\*\* has \*\*775\.50 USD/);
+    const ambiguous = await app.chat({ message: 'Payment history for this invoice', conversationId: first.conversationId }).then(response => response.json());
+    assert.match(ambiguous.answer, /Supply an invoice ID/);
+    const related = await app.chat({ message: 'Payment history for invoice 123', conversationId: first.conversationId }).then(response => response.json());
     assert.match(related.answer, /Invoice \*\*123\*\* received \*\*74\.50 USD/);
     await app.chat({ message: 'Payment History for invoice 123', conversationId: first.conversationId });
     const due = await app.chat({ message: 'whats the amount due for this invoice', conversationId: first.conversationId }).then(response => response.json());
@@ -229,7 +235,7 @@ test('preview resolves customer and invoice follow-ups from the same conversatio
     const fresh = await app.chat({ message: 'check account balance for this customer' }).then(response => response.json());
     assert.match(fresh.answer, /Supply a customer ID/);
     const clarified = await app.chat({ message: '456', conversationId: fresh.conversationId }).then(response => response.json());
-    assert.match(clarified.answer, /Customer \*\*456\*\* has \*\*125\.50 USD/);
+    assert.match(clarified.answer, /Customer \*\*456\*\* has \*\*775\.50 USD/);
     const invoiceChat = await app.chat({ message: 'Payment history for this invoice' }).then(response => response.json());
     assert.match(invoiceChat.answer, /Supply an invoice ID/);
     const invoiceReply = await app.chat({ message: '123', conversationId: invoiceChat.conversationId }).then(response => response.json());

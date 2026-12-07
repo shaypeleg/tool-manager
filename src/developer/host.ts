@@ -4,6 +4,7 @@ import { callerProfile, resolveSecret } from './config.ts';
 import type { DeveloperConfig } from './config.ts';
 import { createToolManager, registryFile } from '../tool-manager.ts';
 import { resolveHttpCredential } from '../utcp.ts';
+import { sampleClients } from './billing.ts';
 
 export function createDeveloperHost(config: DeveloperConfig, profileName: string, env: Readonly<NodeJS.ProcessEnv>,
   options: { utcpOnly?: boolean; onActivity?: RuntimeOptions['onActivity'] } = {}) {
@@ -26,9 +27,13 @@ export function createDeveloperHost(config: DeveloperConfig, profileName: string
     },
     canSelect: async (_, candidate) => allowed(candidate),
     authorize: async (context, tool, args) => context.caller.id === profile.identity.id && allowed(tool)
+      && (!!tool.credential.authentication || !['list_clients', 'list_invoices'].includes(tool.definition.name)
+        || tool.definition.name === 'list_invoices' && args.customer_id !== 'all'
+        || sampleClients.every(client => profile.customerIds.includes(client.customer_id)))
       && (!!tool.credential.authentication || !Object.hasOwn(tool.definition.inputSchema.properties ?? {}, 'invoice_id')
         || typeof args.invoice_id === 'string' && profile.invoiceIds.includes(args.invoice_id))
       && (!!tool.credential.authentication || !Object.hasOwn(tool.definition.inputSchema.properties ?? {}, 'customer_id')
+        || tool.definition.name === 'list_invoices' && args.customer_id === 'all' && sampleClients.every(client => profile.customerIds.includes(client.customer_id))
         || typeof args.customer_id === 'string' && profile.customerIds.includes(args.customer_id)),
     limits: config.limits,
     ...(options.onActivity ? { onActivity: options.onActivity } : {}),

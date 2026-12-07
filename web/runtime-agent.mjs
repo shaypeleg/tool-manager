@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createWatsonxOrchestrateModel } from '../examples/watsonx-orchestrate-provider.mjs';
+import { createTelemetry } from './telemetry.mjs';
 
 async function source(name) {
   try { return await import(`../${name}.ts`); }
@@ -23,21 +24,33 @@ export async function createRuntimeAgentClient(env, dependencies = {}) {
   const model = dependencies.model ?? createWatsonxOrchestrateModel({ instanceURL: env.TOOL_MANAGER_WATSONX_URL,
     apiKey: env.TOOL_MANAGER_WATSONX_API_KEY, modelId: env.TOOL_MANAGER_WATSONX_MODEL }, dependencies);
   const observers = new Map();
+  const traces = new Map();
+  const telemetry = dependencies.telemetry ?? createTelemetry(env, dependencies);
   const { runtime, caller } = createDeveloperHost(config, env.TOOL_MANAGER_WEB_CALLER || 'alice', env, {
     utcpOnly: true,
     onActivity(event) {
-      observers.get(event.taskId)?.({ type: 'runtime_call', id: event.id, label: event.label, to: event.to, status: event.status });
+      traces.get(event.taskId)?.activity(event);
+      observers.get(event.taskId)?.({ type: 'runtime_call', id: event.id, label: event.label, to: event.to, status: event.status,
+        reason: event.reason, durationMs: event.durationMs });
     },
   });
-  const client = async ({ messages, signal, onEvent }) => {
+  const client = async ({ messages, conversationId, signal, onEvent }) => {
     const taskId = randomUUID();
+    const trace = telemetry?.start({ taskId, conversationId, prompt: messages.at(-1).content });
+    if (trace) traces.set(taskId, trace);
     if (onEvent) observers.set(taskId, onEvent);
+    let reply;
+    let failed = true;
     try {
       signal?.throwIfAborted();
-      const reply = await runAgent({ runtime, caller, taskId, model, prompt: messages.at(-1).content,
-        history: messages.slice(0, -1), ...(signal ? { signal } : {}) });
-      return { answer: reply.text };
-    } finally { observers.delete(taskId); }
+      reply = await runAgent({ runtime, caller, taskId, model, prompt: messages.at(-1).content,
+        history: messages.slice(0, -1), ...(trace ? { telemetry: trace.model } : {}), ...(signal ? { signal } : {}) });
+      failed = false;
+      return { answer: reply.text, usage: reply.metrics };
+    } finally {
+      observers.delete(taskId); traces.delete(taskId);
+      await trace?.finish(reply, failed);
+    }
   };
   client.close = () => runtime.close();
   return client;

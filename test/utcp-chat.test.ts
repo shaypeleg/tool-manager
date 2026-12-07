@@ -12,7 +12,8 @@ import { scriptedModel } from './scripted-model.ts';
 
 const { createRuntimeAgentClient } = await import(new URL('../web/runtime-agent.mjs', import.meta.url).href);
 const { createWebServer } = await import(new URL('../web/server.mjs', import.meta.url).href);
-const { readChatStream } = await import(new URL('../web/public/flow.js', import.meta.url).href);
+const { readChatStream, formatFlowTotal } = await import(new URL('../web/public/flow.js', import.meta.url).href);
+const { createTelemetry } = await import(new URL('../web/telemetry.mjs', import.meta.url).href);
 
 async function withClient(body: (context: any) => Promise<void>, model = scriptedModel('billing.lookup_invoice', '1.2', 'lookup_invoice', { invoice_id: '123' }, '125.50 USD is due.')) {
   const fixture = await startFixture();
@@ -45,6 +46,11 @@ test('browser agent discovers through MCP, then performs an authenticated UTCP H
       ['read_manual', 'tool', 'running'], ['read_manual', 'tool', 'completed'],
       ['lookup_invoice', 'tool', 'running'], ['lookup_invoice', 'tool', 'completed'],
     ]);
+    const calls = events.filter(event => event.type === 'flow');
+    assert.match(calls[0].reason, /no catalog is cached/);
+    assert.match(calls.at(-1).reason, /prepared this tool/);
+    assert.ok(calls.filter(event => event.status === 'completed').every(event => typeof event.durationMs === 'number' && event.durationMs >= 0));
+    assert.match(formatFlowTotal(calls), /^4 calls · .+ total latency$/);
     const visible = JSON.stringify(events);
     for (const secret of Object.values(fixture.tokens)) assert.ok(!visible.includes(secret as string));
     assert.doesNotMatch(visible, /run_tool|invoice_id|credentialContext|policyContext/);
@@ -72,6 +78,27 @@ test('browser runtime refuses MCP execution providers even when the model reques
   try {
     await assert.rejects(client({ messages: [{ role: 'user', content: 'Dispute policy?' }] }));
     assert.equal(fixture.counts.policyRequests, 0);
+  } finally { await client.close(); }
+}));
+
+test('the real AI SDK telemetry hooks trace model calls and direct UTCP activity in one conversation', async () => withClient(async ({ config, env, model }) => {
+  let exported: any;
+  const telemetry = createTelemetry({ ...env, TOOL_MANAGER_WATSONX_TRACING: '1', TOOL_MANAGER_WATSONX_URL: 'https://wxo.example.test/instance',
+    TOOL_MANAGER_WATSONX_API_KEY: 'fixture-wxo-secret', TOOL_MANAGER_WATSONX_TRACE_AGENT_ID: 'client-agent', TOOL_MANAGER_WATSONX_TENANT_ID: 'tenant_instance' }, {
+    report: () => {}, fetch: async (input: any, init: any) => {
+      if (String(input).includes('account-iam')) return Response.json({ token: 'fixture-trace-token', expires_in: 7200 });
+      exported = JSON.parse(init.body); return Response.json({});
+    },
+  });
+  const client = await createRuntimeAgentClient(env, { config, model, telemetry });
+  try {
+    const reply = await client({ messages: [{ role: 'user', content: 'Invoice 123?' }], conversationId: 'same-conversation' });
+    assert.equal(reply.answer, '125.50 USD is due.');
+    const spans = exported.resourceSpans[0].scopeSpans[0].spans;
+    assert.equal(spans.filter((span: any) => span.name === 'gen_ai.chat').length, 3);
+    assert.ok(spans.some((span: any) => span.name === 'tool_call lookup_invoice'));
+    assert.ok(spans[0].attributes.some((attribute: any) => attribute.key === 'langfuse.session.id' && attribute.value.stringValue === 'same-conversation'));
+    assert.doesNotMatch(JSON.stringify(exported), /fixture-wxo-secret|fixture-trace-token|Invoice 123\?|125\.50/);
   } finally { await client.close(); }
 }));
 
@@ -114,9 +141,14 @@ test('warm browser calls bypass MCP setup and disabling through the Tools API im
         const events: any[] = [];
         const reply = await readChatStream(response, (event: any) => events.push(event));
         assert.equal(reply.answer, '125.50 USD is due.');
-        if (index === 1) assert.deepEqual(events.filter(event => event.type === 'flow').map(event => [event.label, event.to, event.status]), [
-          ['lookup_invoice', 'tool', 'running'], ['lookup_invoice', 'tool', 'completed'],
-        ]);
+        if (index === 1) {
+          const calls = events.filter(event => event.type === 'flow');
+          assert.deepEqual(calls.map(event => [event.label, event.to, event.status]), [
+            ['lookup_invoice', 'tool', 'running'], ['lookup_invoice', 'tool', 'completed'],
+          ]);
+          assert.match(calls[0].reason, /in cache.*directly.*local security checks/);
+          assert.match(formatFlowTotal(calls), /^1 call · .+ total latency$/);
+        }
       }
       assert.equal(fixture.counts.invoice, 2);
       assert.equal(fixture.counts.discoverySearches, 1);

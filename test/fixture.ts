@@ -82,7 +82,8 @@ export async function startFixture() {
   };
   const server = createServer({ cert: await readFile(certificate), key: await readFile(privateKey) }, (request, response) => {
     void (async () => {
-      const path = new URL(request.url ?? '/', 'https://localhost').pathname;
+      const url = new URL(request.url ?? '/', 'https://localhost');
+      const path = url.pathname;
       if (path === '/discovery') {
         if (!controls.discoveryOnline) return json(response, 503, { error: 'unavailable' });
         let body: unknown;
@@ -111,8 +112,8 @@ export async function startFixture() {
         if (!template || request.method !== 'GET') continue;
         const match = path.match(new RegExp(`^${template.replace(/\{[^}]+\}/g, '([^/]+)')}$`));
         if (!match) continue;
-        const key = template.match(/\{([^}]+)\}/)![1]!;
-        const result = additionalBillingResult(definition.name, { [key]: decodeURIComponent(match[1]!) });
+        const key = template.match(/\{([^}]+)\}/)?.[1];
+        const result = additionalBillingResult(definition.name, key ? { [key]: decodeURIComponent(match[1]!) } : Object.fromEntries(url.searchParams));
         return json(response, result ? 200 : 404, result ?? { error: 'not_found' });
       }
       if (request.method === 'GET' && path.startsWith('/invoices/')) {
@@ -122,7 +123,8 @@ export async function startFixture() {
           response.end();
           return;
         }
-        return json(response, 200, controls.invoiceResponse ?? invoiceResult(decodeURIComponent(path.slice('/invoices/'.length))));
+        const result = controls.invoiceResponse ?? invoiceResult(decodeURIComponent(path.slice('/invoices/'.length)));
+        return json(response, result ? 200 : 404, result ?? { error: 'not_found' });
       }
       return json(response, 404, { error: 'not_found' });
     })().catch(() => {

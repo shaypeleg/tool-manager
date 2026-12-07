@@ -117,7 +117,8 @@ export async function startDeveloperService(role: ServiceRole, config: Developer
         json(response, result ? 200 : 404, result ?? { error: 'not_found' });
         request.resume(); return;
       }
-      json(response, 200, path === '/manual' ? definitions.invoiceManual : invoiceResult(decodeURIComponent(path.slice('/invoices/'.length))));
+      const result = path === '/manual' ? definitions.invoiceManual : invoiceResult(decodeURIComponent(path.slice('/invoices/'.length)));
+      json(response, result ? 200 : 404, result ?? { error: 'not_found' });
       request.resume();
     })().catch(error => {
       request.resume();

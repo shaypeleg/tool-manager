@@ -1,13 +1,18 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createRuntimeAgentClient } from './runtime-agent.mjs';
 import { createFlowTrace } from './flow.mjs';
+import { deploymentOptions } from './deployment.mjs';
 // Source execution in development; the container ships the compiled modules.
 const { createWebToolManager, ToolManagerError } = await import('../src/tool-manager.ts').catch(error => {
   if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
   return import('../dist/src/tool-manager.js');
+});
+const { additionalBillingResult, sampleInvoices } = await import('../src/developer/billing.ts').catch(error => {
+  if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+  return import('../dist/src/developer/billing.js');
 });
 
 const sessionLifetime = 30 * 60_000;
@@ -83,8 +88,12 @@ async function previewReply({ messages }) {
     // unavailable responses mention sample IDs that are not the user's context.
     if (message.role !== 'user' && !message.content.startsWith('### Sample')) continue;
     const content = message.content.replace(/\*/g, '');
-    const nextCustomer = content.match(/\bcustomer(?:\s+(?:id|number))?\s*#?\s*(\d+)\b/i)?.[1];
-    const nextInvoice = content.match(/\b(?:invoice|bill)(?:\s+(?:id|number))?\s*#?\s*(\d+)\b/i)?.[1];
+    const customers = [...new Set([...content.matchAll(/\b(?:customer|client)(?:\s+(?:id|number))?\s*#?\s*(\d+)\b/gi)].map(match => match[1]))];
+    const invoices = [...new Set([...content.matchAll(/\b(?:invoice|bill)(?:\s+(?:id|number))?\s*#?\s*(\d+)\b/gi)].map(match => match[1]))];
+    const nextCustomer = customers.length === 1 ? customers[0] : undefined;
+    const nextInvoice = invoices.length === 1 ? invoices[0] : undefined;
+    if (customers.length > 1) { customer = undefined; invoice = undefined; }
+    if (invoices.length > 1) invoice = undefined;
     if (nextCustomer && nextCustomer !== customer) invoice = undefined;
     customer = nextCustomer ?? customer;
     invoice = nextInvoice ?? invoice;
@@ -94,37 +103,49 @@ async function previewReply({ messages }) {
   }
   if (/payment history|payments|paid|received/.test(question)) {
     if (!invoice) return { answer: 'Supply an invoice ID to see sample payment history.' };
-    return { answer: invoice === '123' ? '### Sample payment history\n\nInvoice **123** received **74.50 USD** on **2026-11-20** (payment pay-001).'
-      : 'That sample invoice is unavailable. This preview contains invoice 123.' };
+    const result = additionalBillingResult('payment_history', { invoice_id: invoice });
+    return { answer: result ? `### Sample payment history\n\nInvoice **${invoice}** ${result.payments.map(payment => `received **${payment.amount.toFixed(2)} ${payment.currency}** on **${payment.received_date}** (payment ${payment.payment_id})`).join('; ') || 'has no payments received'}.`
+      : 'That sample invoice is unavailable.' };
   }
-  if (/balance|list|all invoices|invoices.*customer/.test(question)) {
-    if (!customer) return { answer: 'Supply a customer ID to see sample invoices or an account balance.' };
-    if (customer !== '456') return { answer: 'That sample customer is unavailable. This preview contains customer 456.' };
-    return { answer: /balance/.test(question) ? '### Sample account balance\n\nCustomer **456** has **125.50 USD** outstanding across **1** open invoice.'
-      : '### Sample customer invoices\n\nCustomer **456**: invoice **123** is **open**, with **125.50 USD** due on **2026-12-15**.' };
+  if (/\b(?:clients|customers)\b/.test(question) && !/invoice|balance/.test(question)) {
+    const result = additionalBillingResult('list_clients', {});
+    return { answer: `### Sample clients\n\n${result.clients.map(client => `- **${client.name}** — customer **${client.customer_id}**`).join('\n')}` };
+  }
+  if (/balance/.test(question)) {
+    if (!customer) return { answer: 'Supply a customer ID to see a sample account balance.' };
+    const result = additionalBillingResult('account_balance', { customer_id: customer });
+    return { answer: result ? `### Sample account balance\n\nCustomer **${customer}** has **${result.amount_due.toFixed(2)} ${result.currency}** outstanding across **${result.open_invoices}** open invoices.` : 'That sample customer is unavailable.' };
+  }
+  if (/list|all invoices|invoices.*(?:customer|client)/.test(question)) {
+    const all = /all (?:clients|customers)|all invoices/.test(question) && !/\b(?:customer|client)\s+\d+/.test(question);
+    if (!customer && !all) return { answer: 'Select all clients or supply a specific customer ID to list sample invoices.' };
+    const result = additionalBillingResult('list_invoices', { customer_id: all ? 'all' : customer });
+    return { answer: result ? `### Sample customer invoices\n\n${result.invoices.map(value => `Customer **${value.customer_id}**: invoice **${value.invoice_id}** is **${value.status}**, with **${value.amount_due.toFixed(2)} ${value.currency}** due on **${value.due_date}**.`).join('\n\n')}` : 'That sample customer is unavailable.' };
   }
   if (/details|status|due date|when.*due|issued/.test(question)) {
     if (!invoice) return { answer: 'Supply an invoice ID to see sample invoice details.' };
-    return { answer: invoice === '123' ? '### Sample invoice details\n\nInvoice **123** for customer **456** is **open**. Issued **2026-11-15**, due **2026-12-15**. Total **200.00 USD**, paid **74.50 USD**, amount due **125.50 USD**.'
-      : 'That sample invoice is unavailable. This preview contains invoice 123.' };
+    const result = additionalBillingResult('invoice_details', { invoice_id: invoice });
+    return { answer: result ? `### Sample invoice details\n\nInvoice **${invoice}** for customer **${result.customer_id}** is **${result.status}**. Issued **${result.issued_date}**, due **${result.due_date}**. Total **${result.amount_total.toFixed(2)} USD**, paid **${result.amount_paid.toFixed(2)} USD**, amount due **${result.amount_due.toFixed(2)} USD**.` : 'That sample invoice is unavailable.' };
   }
   if (question.includes('dispute')) return { answer: '### Dispute policy\n\nIn the sample billing policy, customers have **30 days** to dispute an invoice.' };
-  if (invoice === '123') return { answer: [
-    '### Sample invoice 123',
+  const selected = sampleInvoices.find(value => value.invoice_id === invoice);
+  if (selected) return { answer: [
+    `### Sample invoice ${invoice}`,
     '',
     '| Field | Details |',
     '| --- | --- |',
-    '| Invoice ID | 123 |',
-    '| Amount due | **125.50 USD** |',
+    `| Invoice ID | ${invoice} |`,
+    `| Amount due | **${selected.amount_due.toFixed(2)} ${selected.currency}** |`,
   ].join('\n') };
-  if (invoice) return { answer: 'That sample invoice is unavailable. This preview contains invoice 123.' };
+  if (invoice) return { answer: 'That sample invoice is unavailable.' };
   if (/\binvoice\b/.test(question) && /amount due|owe|this invoice|that invoice/.test(question)) {
     return { answer: 'Supply an invoice ID to see the sample amount due.' };
   }
-  return { answer: 'This local preview supports invoice details, payment history, customer invoice listings, account balances, payment terms and dispute policy. Use invoice **123** or customer **456**. Try these sample questions:\n\n- **Invoice lookup:** How much is due on invoice 123?\n- **Dispute policy:** How long can I dispute an invoice?' };
+  return { answer: 'This local preview supports listing clients, invoices for one or all clients, invoice details, payment history, account balances, payment terms and dispute policy. There are five sample clients with four invoices each. Try “List all clients”, “List all invoices”, or “List invoices for customer 456”.' };
 }
 
 export async function createWebServer(env = process.env, dependencies) {
+  const deployment = deploymentOptions(env);
   let manager;
   const toolManager = () => manager ??= createWebToolManager(env);
   const agentClient = dependencies?.agentClient ?? await createRuntimeAgentClient(env, dependencies);
@@ -148,8 +169,11 @@ export async function createWebServer(env = process.env, dependencies) {
   const server = createServer({ requestTimeout: 10_000, headersTimeout: 8_000 }, async (request, response) => {
     try {
       const host = request.headers.host;
-      if (!host || !hostPattern.test(host)) throw new RequestError(403, 'Open the app through localhost.');
       const path = request.url;
+      // Code Engine probes use an internal host; this endpoint reveals no configuration.
+      if (deployment.origin && request.method === 'GET' && path === '/healthz') return json(response, 200, { status: 'ok' });
+      if (!host || !hostPattern.test(host) && host !== deployment.host) throw new RequestError(403, 'Open the app through its configured address.');
+      const requestOrigin = host === deployment.host ? deployment.origin : `http://${host}`;
       if (request.method === 'GET' && assets.has(path)) {
         const asset = assets.get(path);
         response.writeHead(200, { ...securityHeaders, 'Content-Type': `${asset.media}; charset=utf-8` });
@@ -159,28 +183,56 @@ export async function createWebServer(env = process.env, dependencies) {
       if (request.method === 'GET' && path === '/healthz') return json(response, 200, { status: 'ok' });
       if (request.method === 'GET' && path === '/api/status') return json(response, 200, { mode,
         ...(mode === 'watsonx' ? { model: env.TOOL_MANAGER_WATSONX_MODEL ?? null, execution: 'utcp' } : {}) });
+      if (path === '/v1/chat/completions' && env.TOOL_MANAGER_EXTERNAL_AGENT_TOKEN) {
+        if (request.method !== 'POST') throw new RequestError(405, 'Use POST to send a message.');
+        const digest = value => createHash('sha256').update(value).digest();
+        if (!timingSafeEqual(digest(request.headers.authorization ?? ''), digest(`Bearer ${env.TOOL_MANAGER_EXTERNAL_AGENT_TOKEN}`))) {
+          throw new RequestError(401, 'Authentication required.');
+        }
+        const body = await readJSON(request);
+        if (body?.stream || !Array.isArray(body?.messages) || !body.messages.length || body.messages.length > 32
+          || body.messages.at(-1)?.role !== 'user' || body.messages.some(message => !['user', 'assistant', 'system'].includes(message?.role)
+            || typeof message.content !== 'string' || !message.content.trim() || message.content.length > 4000)) {
+          throw new RequestError(400, 'Send a non-streaming conversation ending with a user message.');
+        }
+        if (activeRequests >= activeLimit) throw new RequestError(429, 'The agent is busy. Try again later.');
+        activeRequests++;
+        const signal = new AbortController();
+        response.once('close', () => signal.abort());
+        try {
+          const conversationId = typeof request.headers['x-ibm-thread-id'] === 'string'
+            && /^[a-f0-9-]{36}$/i.test(request.headers['x-ibm-thread-id']) ? request.headers['x-ibm-thread-id'] : randomUUID();
+          const reply = await answerMessage({ messages: body.messages, conversationId, signal: signal.signal });
+          return json(response, 200, { id: `chatcmpl-${randomUUID()}`, object: 'chat.completion', created: Math.floor(Date.now() / 1000),
+            model: env.TOOL_MANAGER_WATSONX_MODEL ?? 'tool-manager', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: reply.answer } }] });
+        } finally { activeRequests--; }
+      }
       if (request.method === 'GET' && path === '/api/tools/export') {
         response.setHeader('Content-Disposition', 'attachment; filename="tool-manager.json"');
         return json(response, 200, toolManager().exportState());
       }
       if (path === '/api/tools/manual') {
+        if (deployment.publicDemo) throw new RequestError(403, 'The public demo supports sample endpoints only.');
         if (request.method !== 'POST') throw new RequestError(405, 'Use POST to load a manual.');
-        if (request.headers.origin !== `http://${host}`) throw new RequestError(403, 'Load manuals from the local app.');
+        if (request.headers.origin !== requestOrigin) throw new RequestError(403, 'Load manuals from this app.');
         return json(response, 200, await toolManager().previewManual(await readJSON(request), env));
       }
       if (path === '/api/tools') {
         if (request.method === 'GET') return json(response, 200, { ...toolManager().snapshot(),
-          scope: 'local' });
+          scope: deployment.publicDemo ? 'public-demo' : 'local' });
         if (request.method !== 'POST') throw new RequestError(405, 'Use POST to change a tool.');
-        if (request.headers.origin !== `http://${host}`) throw new RequestError(403, 'Make tool changes from the local app.');
+        if (request.headers.origin !== requestOrigin) throw new RequestError(403, 'Make tool changes from this app.');
         const change = await readJSON(request, 131_072);
+        if (deployment.publicDemo && !['add', 'enable', 'disable', 'remove', 'restore'].includes(change?.action)) {
+          throw new RequestError(403, 'The public demo supports sample endpoints only.');
+        }
         if (change?.action === 'save-manual') throw new RequestError(400, 'Import a manual through its URL.');
         return json(response, 200, change?.action === 'add-manual'
           ? await toolManager().registerManual(change, env) : toolManager().mutate(change));
       }
       if (path !== '/api/chat') throw new RequestError(404, 'Page not found.');
       if (request.method !== 'POST') throw new RequestError(405, 'Use POST to send a message.');
-      if (request.headers.origin !== `http://${host}`) throw new RequestError(403, 'Send messages from the local chat app.');
+      if (request.headers.origin !== requestOrigin) throw new RequestError(403, 'Send messages from this chat app.');
       const { message, conversationId } = await readMessage(request);
       const now = Date.now();
       for (const [id, session] of sessions) {
@@ -215,12 +267,12 @@ export async function createWebServer(env = process.env, dependencies) {
           // Preview generates sample text locally; these events are explicitly simulated.
           const { setTimeout: delay } = await import('node:timers/promises');
           for (const [index, name] of ['search_tools', 'describe_tool', 'sample_reply'].entries()) {
-            trace.step({ type: 'tool_calls', tool_calls: [{ id: String(index), name }] });
+            trace.step({ type: 'tool_calls', source: 'preview', tool_calls: [{ id: String(index), name }] });
             await delay(220, undefined, { signal: disconnect.signal });
             trace.step({ type: 'tool_response', tool_call_id: String(index) });
           }
         }
-        const reply = await answerMessage({ messages, threadId: session.threadId, signal: disconnect.signal,
+        const reply = await answerMessage({ messages, conversationId: id, threadId: session.threadId, signal: disconnect.signal,
           ...(streaming && agentClient ? { onEvent: details => trace.step(details) } : {}) });
         const callCount = trace.finish();
         session.messages = [...messages, { role: 'assistant', content: reply.answer }];

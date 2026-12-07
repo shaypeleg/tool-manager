@@ -1,29 +1,52 @@
 {
-  "revision": 2,
+  "revision": 3,
   "tools": [
     {
       "id": "billing.lookup_invoice",
       "version": "1.2",
       "status": "approved",
-      "visibility": ["alice", "bob"],
-      "credential": { "kind": "service", "audience": "https://fixture.invalid/" },
+      "visibility": [
+        "alice",
+        "bob"
+      ],
+      "credential": {
+        "kind": "service",
+        "audience": "https://fixture.invalid/"
+      },
       "definition": {
         "name": "lookup_invoice",
         "description": "Retrieve the amount due and currency for one invoice by its invoice ID.",
         "inputSchema": {
           "type": "object",
-          "properties": { "invoice_id": { "type": "string", "minLength": 1 } },
-          "required": ["invoice_id"],
+          "properties": {
+            "invoice_id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "invoice_id"
+          ],
           "additionalProperties": false
         },
         "outputSchema": {
           "type": "object",
           "properties": {
-            "invoice_id": { "type": "string" },
-            "amount_due": { "type": "number" },
-            "currency": { "type": "string" }
+            "invoice_id": {
+              "type": "string"
+            },
+            "amount_due": {
+              "type": "number"
+            },
+            "currency": {
+              "type": "string"
+            }
           },
-          "required": ["invoice_id", "amount_due", "currency"],
+          "required": [
+            "invoice_id",
+            "amount_due",
+            "currency"
+          ],
           "additionalProperties": false
         }
       },
@@ -41,39 +64,76 @@
       "id": "billing.dispute_policy",
       "version": "1.0",
       "status": "approved",
-      "visibility": ["alice", "bob"],
-      "credential": { "kind": "service", "audience": "https://fixture.invalid/" },
+      "visibility": [
+        "alice",
+        "bob"
+      ],
+      "credential": {
+        "kind": "service",
+        "audience": "https://fixture.invalid/"
+      },
       "definition": {
         "name": "dispute_policy",
         "description": "Read the billing policy that states how many days customers have to dispute an invoice.",
-        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
         "outputSchema": {
           "type": "object",
-          "properties": { "dispute_days": { "type": "integer" } },
-          "required": ["dispute_days"],
+          "properties": {
+            "dispute_days": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "dispute_days"
+          ],
           "additionalProperties": false
         }
       },
-      "target": { "protocol": "mcp", "endpoint": "https://fixture.invalid/policy" }
+      "target": {
+        "protocol": "mcp",
+        "endpoint": "https://fixture.invalid/policy"
+      }
     },
     {
       "id": "billing.restricted",
       "version": "1.0",
       "status": "approved",
-      "visibility": ["alice"],
-      "credential": { "kind": "service", "audience": "https://fixture.invalid/" },
+      "visibility": [
+        "alice"
+      ],
+      "credential": {
+        "kind": "service",
+        "audience": "https://fixture.invalid/"
+      },
       "definition": {
         "name": "restricted_policy",
         "description": "Read restricted internal billing policy metadata.",
-        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
         "outputSchema": {
           "type": "object",
-          "properties": { "dispute_days": { "type": "integer" } },
-          "required": ["dispute_days"],
+          "properties": {
+            "dispute_days": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "dispute_days"
+          ],
           "additionalProperties": false
         }
       },
-      "target": { "protocol": "mcp", "endpoint": "https://fixture.invalid/policy" }
+      "target": {
+        "protocol": "mcp",
+        "endpoint": "https://fixture.invalid/policy"
+      }
     },
     {
       "id": "billing.invoice_details",
@@ -179,13 +239,14 @@
       },
       "definition": {
         "name": "list_invoices",
-        "description": "List invoices for a customer ID, including outstanding amounts, status and due dates.",
+        "description": "List invoices for a specific client/customer ID, or explicitly set customer_id to \"all\" for all clients. A customer_id selection is required. Includes customer IDs, amounts, status and due dates.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "customer_id": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "A specific client/customer ID, or \"all\" to select all clients."
             }
           },
           "required": [
@@ -461,6 +522,66 @@
       "target": {
         "protocol": "mcp",
         "endpoint": "https://fixture.invalid/policy"
+      }
+    },
+    {
+      "id": "billing.list_clients",
+      "version": "1.0",
+      "status": "approved",
+      "visibility": [
+        "alice",
+        "bob"
+      ],
+      "credential": {
+        "kind": "service",
+        "audience": "https://fixture.invalid/"
+      },
+      "definition": {
+        "name": "list_clients",
+        "description": "List all sample billing clients/customers with their customer IDs and names. Use the customer ID to list a client’s invoices or check their account balance.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "clients": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "customer_id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "customer_id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "clients"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "target": {
+        "protocol": "utcp",
+        "manual": "https://fixture.invalid/manual",
+        "callTemplate": {
+          "call_template_type": "http",
+          "http_method": "GET",
+          "url": "https://fixture.invalid/customers"
+        }
       }
     }
   ]

@@ -5,6 +5,25 @@ const routes = {
 };
 const names = { agent: 'Agent', mcp: 'MCP', tool: 'Tool endpoint' };
 const states = { running: 'Calling', completed: 'Returned', failed: 'Failed', unconfirmed: 'No return event' };
+const measured = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+export function formatFlowDuration(milliseconds) {
+  const rounded = Math.round(milliseconds);
+  return rounded < 1000 ? `${rounded} ms` : `${(rounded / 1000).toFixed(1)} s`;
+}
+export function summarizeFlow(events) {
+  const latest = new Map();
+  for (const event of events) if (event.type === 'flow' && typeof event.id === 'string' && Object.hasOwn(states, event.status)) latest.set(event.id, event);
+  const calls = [...latest.values()];
+  const timed = calls.filter(event => ['completed', 'failed'].includes(event.status) && measured(event.durationMs));
+  return { count: calls.length, timed: timed.length, pending: calls.some(event => event.status === 'running'),
+    totalMs: timed.reduce((total, event) => total + event.durationMs, 0) };
+}
+export function formatFlowTotal(events) {
+  const total = summarizeFlow(events);
+  const count = `${total.count} ${total.count === 1 ? 'call' : 'calls'}`;
+  if (total.count && !total.timed) return `${count} · ${total.pending ? 'measuring latency' : 'latency unavailable'}`;
+  return `${count} · ${formatFlowDuration(total.totalMs)} ${total.timed === total.count ? 'total' : 'measured'} latency`;
+}
 
 export async function readChatStream(response, onEvent) {
   if (!response.headers.get('content-type')?.startsWith('application/x-ndjson') || !response.body) throw new Error('The chat stream could not be read. Try again.');
@@ -52,6 +71,12 @@ export function createFlowView() {
   const paths = [...diagram.querySelectorAll('[data-route]')];
   const labels = [...diagram.querySelectorAll('[data-route-label]')];
   const state = (value, label) => { status.dataset.state = value; status.textContent = label; };
+  const updateCount = () => {
+    const events = [...calls.values()].map(call => call.event);
+    get('flow-count').textContent = formatFlowTotal(events);
+    const total = summarizeFlow(events);
+    get('flow-count').title = `Sum of measured discovery and tool call durations (${total.timed} of ${total.count} calls timed). Excludes LLM processing and time between calls. Concurrent call durations are added together.`;
+  };
   const clear = () => {
     for (const timer of timers.values()) clearTimeout(timer);
     timers.clear(); calls.clear(); list.replaceChildren();
@@ -71,7 +96,7 @@ export function createFlowView() {
     diagram.setAttribute('aria-label', 'Agent, MCP discovery, and tool endpoint. Waiting for a message.');
     get('flow-waiting').hidden = false;
     get('flow-waiting').textContent = 'No calls yet. Activity from your next message will appear here.';
-    get('flow-count').textContent = '0 calls';
+    updateCount();
   };
   const highlightNodes = event => {
     const involved = new Set([event.from, event.to]);
@@ -103,16 +128,20 @@ export function createFlowView() {
       const row = document.createElement('li'); row.className = 'flow-event';
       const name = document.createElement('span'); name.className = 'flow-event-name'; name.textContent = event.label;
       const connection = document.createElement('span'); connection.className = 'flow-event-route'; connection.textContent = `${names[event.from]} → ${names[event.to]}`;
+      const reason = document.createElement('span'); reason.className = 'flow-event-reason';
       const progress = document.createElement('span'); progress.className = 'flow-event-state';
-      row.append(name, connection, progress); list.prepend(row);
-      call = { row, progress, startedAt: event.at }; calls.set(event.id, call);
+      row.append(name, connection, progress, reason); list.prepend(row);
+      call = { row, progress, reason, startedAt: event.status === 'running' ? event.at : undefined }; calls.set(event.id, call);
       if (list.childElementCount > 40) list.lastElementChild.remove();
     }
-    call.event = event;
+    let durationMs = event.durationMs;
+    if (!measured(durationMs) && event.status === 'completed' && measured(call.startedAt) && measured(event.at)) durationMs = Math.max(0, event.at - call.startedAt);
+    call.event = { ...event, durationMs };
+    if (typeof event.reason === 'string' && event.reason.trim()) call.reason.textContent = event.reason;
+    else if (!call.reason.textContent) call.reason.textContent = 'Reason not reported by the runtime.';
     call.row.dataset.status = event.status;
-    const duration = Math.max(0, event.at - call.startedAt);
-    call.progress.textContent = states[event.status] + (event.status === 'completed' ? ` · ${duration < 1000 ? `${duration} ms` : `${(duration / 1000).toFixed(1)} s`}` : '');
-    get('flow-count').textContent = `${calls.size} ${calls.size === 1 ? 'call' : 'calls'}`;
+    call.progress.textContent = states[event.status] + (['completed', 'failed'].includes(event.status) && measured(durationMs) ? ` · ${formatFlowDuration(durationMs)}` : '');
+    updateCount();
     get('flow-waiting').hidden = true;
     const path = paths.find(path => path.dataset.route === route);
     const label = labels.find(label => label.dataset.routeLabel === route);

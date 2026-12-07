@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
 import { parseCatalog } from '../catalog.ts';
-import { additionalBillingTools } from './billing.ts';
+import { additionalBillingTools, sampleClients, sampleInvoices } from './billing.ts';
 import { deepFreeze } from '../domain.ts';
 
 export type DeveloperCode = 'invalid_arguments' | 'missing_config' | 'invalid_config' | 'invalid_catalog'
@@ -123,7 +123,8 @@ export function developmentTemplate(discoveryPort = 8443, fixturesPort = 8444): 
     version: 1, catalogFile: './catalog.json', discoveryUrl: `https://127.0.0.1:${discoveryPort}/discovery`, fixturesUrl: `https://127.0.0.1:${fixturesPort}`,
     listeners: { discovery: makeListener(discoveryPort), fixtures: makeListener(fixturesPort) },
     callers: ['alice', 'bob'].map(name => ({ name, identity: { id: name, policyContext: 'billing-v1', credentialContext: 'service-v1' },
-      discoveryCredential: { env: `TOOL_MANAGER_${name.toUpperCase()}_TOKEN` }, allowedTools: structuredClone(allowedTools), invoiceIds: name === 'alice' ? ['123'] : [], customerIds: name === 'alice' ? ['456'] : [] })),
+      discoveryCredential: { env: `TOOL_MANAGER_${name.toUpperCase()}_TOKEN` }, allowedTools: structuredClone(allowedTools),
+      invoiceIds: name === 'alice' ? sampleInvoices.map(invoice => invoice.invoice_id) : [], customerIds: name === 'alice' ? sampleClients.map(client => client.customer_id) : [] })),
     providerCredential: { env: 'TOOL_MANAGER_PROVIDER_TOKEN' },
     limits: { timeoutMs: 10_000, maxResponseBytes: 1_048_576, maxRequestBytes: 65_536 }, shutdownMs: 5000,
   });

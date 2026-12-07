@@ -10,14 +10,30 @@ const customerInput = object({ customer_id: { type: 'string', minLength: 1 } });
 const invoiceSchema = object({ invoice_id: text, customer_id: text, amount_total: money, amount_paid: money,
   amount_due: money, currency: text, status: { type: 'string', enum: ['open', 'paid'] }, issued_date: text, due_date: text });
 
+// Deterministic simulation data; invoice 123 retains its original amounts and dates.
+export const sampleClients = ['Northstar Studio', 'Harbor Retail', 'Cedar Consulting', 'Summit Logistics', 'Willow Foods']
+  .map((name, index) => ({ customer_id: String(456 + index), name }));
+export const sampleInvoices = sampleClients.flatMap((client, index) => [
+  { amount_total: 200 + index * 50, amount_paid: 74.5 + index * 10, issued_date: '2026-11-15', due_date: '2026-12-15' },
+  { amount_total: 350 + index * 75, amount_paid: 0, issued_date: '2026-10-15', due_date: '2026-11-14' },
+  { amount_total: 180 + index * 30, amount_paid: 180 + index * 30, issued_date: '2026-10-01', due_date: '2026-10-31' },
+  { amount_total: 500 + index * 100, amount_paid: 200 + index * 25, issued_date: '2026-12-01', due_date: '2026-12-31' },
+].map((amounts, offset) => ({ invoice_id: String(123 + index * 4 + offset), customer_id: client.customer_id,
+  ...amounts, amount_due: amounts.amount_total - amounts.amount_paid, currency: 'USD', status: amounts.amount_total === amounts.amount_paid ? 'paid' : 'open' })));
+
 export const additionalBillingTools: Array<{ definition: Definition; path?: string }> = [
   { path: '/invoices/{invoice_id}/details', definition: {
     name: 'invoice_details', description: 'Read invoice details including status, issue date, due date, total charges and amount paid by invoice ID.',
     inputSchema: invoiceInput, outputSchema: invoiceSchema,
   } },
   { path: '/customers/{customer_id}/invoices', definition: {
-    name: 'list_invoices', description: 'List invoices for a customer ID, including outstanding amounts, status and due dates.',
-    inputSchema: customerInput, outputSchema: object({ customer_id: text, invoices: { type: 'array', items: invoiceSchema } }),
+    name: 'list_invoices', description: 'List invoices for a specific client/customer ID, or explicitly set customer_id to "all" for all clients. A customer_id selection is required. Includes customer IDs, amounts, status and due dates.',
+    inputSchema: object({ customer_id: { type: 'string', minLength: 1, description: 'A specific client/customer ID, or "all" to select all clients.' } }),
+    outputSchema: object({ customer_id: text, invoices: { type: 'array', items: invoiceSchema } }),
+  } },
+  { path: '/customers', definition: {
+    name: 'list_clients', description: 'List all sample billing clients/customers with their customer IDs and names. Use the customer ID to list a client’s invoices or check their account balance.',
+    inputSchema: object({}), outputSchema: object({ clients: { type: 'array', items: object({ customer_id: text, name: text }) } }),
   } },
   { path: '/invoices/{invoice_id}/payments', definition: {
     name: 'payment_history', description: 'Read payment history, received amounts and payment dates for an invoice ID.',
@@ -51,17 +67,24 @@ export function additionalBillingResult(name: string, args: JsonObject): JsonObj
     const datetime = new Date().toISOString();
     return { date: datetime.slice(0, 10), datetime, timezone: 'UTC' };
   }
-  if (name === 'pay_invoice' && args.invoice_id === '123') return {
-    invoice_id: '123', status: 'paid', amount_paid: 125.5, currency: 'USD', simulated: true,
-  };
-  const invoice = { invoice_id: '123', customer_id: '456', amount_total: 200, amount_paid: 74.5,
-    amount_due: 125.5, currency: 'USD', status: 'open', issued_date: '2026-11-15', due_date: '2026-12-15' };
+  const invoice = sampleInvoices.find(value => value.invoice_id === args.invoice_id);
   if (name === 'payment_terms') return { due_days: 30, accepted_methods: ['bank_transfer', 'card'] };
-  if (name === 'invoice_details' && args.invoice_id === invoice.invoice_id) return invoice;
-  if (name === 'payment_history' && args.invoice_id === invoice.invoice_id) return { invoice_id: invoice.invoice_id,
-    payments: [{ payment_id: 'pay-001', amount: invoice.amount_paid, currency: invoice.currency, received_date: '2026-11-20' }] };
-  if (name === 'list_invoices' && args.customer_id === invoice.customer_id) return { customer_id: invoice.customer_id, invoices: [invoice] };
-  if (name === 'account_balance' && args.customer_id === invoice.customer_id) return { customer_id: invoice.customer_id,
-    amount_due: invoice.amount_due, currency: invoice.currency, open_invoices: 1 };
+  if (name === 'list_clients') return { clients: structuredClone(sampleClients) };
+  if (name === 'list_invoices') {
+    if (args.customer_id !== 'all' && !sampleClients.some(client => client.customer_id === args.customer_id)) return undefined;
+    return { customer_id: args.customer_id!,
+      invoices: structuredClone(sampleInvoices.filter(value => args.customer_id === 'all' || value.customer_id === args.customer_id)) };
+  }
+  if (name === 'account_balance' && sampleClients.some(client => client.customer_id === args.customer_id)) {
+    const invoices = sampleInvoices.filter(value => value.customer_id === args.customer_id);
+    return { customer_id: args.customer_id!, amount_due: invoices.reduce((sum, value) => sum + value.amount_due, 0),
+      currency: 'USD', open_invoices: invoices.filter(value => value.amount_due > 0).length };
+  }
+  if (!invoice) return undefined;
+  if (name === 'invoice_details') return structuredClone(invoice);
+  if (name === 'payment_history') return { invoice_id: invoice.invoice_id, payments: invoice.amount_paid === 0 ? [] : [
+    { payment_id: invoice.invoice_id === '123' ? 'pay-001' : `pay-${invoice.invoice_id}`, amount: invoice.amount_paid,
+      currency: invoice.currency, received_date: invoice.invoice_id === '123' ? '2026-11-20' : invoice.issued_date }] };
+  if (name === 'pay_invoice') return { invoice_id: invoice.invoice_id, status: 'paid', amount_paid: invoice.amount_due, currency: invoice.currency, simulated: true };
   return undefined;
 }
