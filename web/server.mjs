@@ -211,6 +211,19 @@ export async function createWebServer(env = process.env, dependencies) {
         response.setHeader('Content-Disposition', 'attachment; filename="tool-manager.json"');
         return json(response, 200, toolManager().exportState());
       }
+      if (path?.split('?')[0] === '/api/tools/manual/download') {
+        if (request.method !== 'GET') throw new RequestError(405, 'Use GET to download a manual.');
+        const parameters = new URL(path, requestOrigin).searchParams;
+        if (parameters.getAll('id').length !== 1 || parameters.getAll('version').length !== 1
+          || [...parameters.keys()].some(key => !['id', 'version'].includes(key))) {
+          throw new RequestError(400, 'Choose one tool ID and version to download.');
+        }
+        const id = parameters.get('id');
+        const version = parameters.get('version');
+        const manual = toolManager().exportManual({ id, version });
+        response.setHeader('Content-Disposition', `attachment; filename="${id}-${version.replace(/[^A-Za-z0-9_.-]/g, '_')}.utcp.json"`);
+        return json(response, 200, manual);
+      }
       if (path === '/api/tools/manual') {
         if (deployment.publicDemo) throw new RequestError(403, 'The public demo supports sample endpoints only.');
         if (request.method !== 'POST') throw new RequestError(405, 'Use POST to load a manual.');

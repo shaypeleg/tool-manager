@@ -105,6 +105,23 @@ export function createToolManager(base: Catalog, file = registryFile()) {
   return {
     snapshot,
     exportState: load,
+    exportManual(input: unknown) {
+      const parsed = z.strictObject({ id: toolId, version: z.string().min(1).max(40) }).safeParse(input);
+      if (!parsed.success) throw new ToolManagerError(400, 'Choose a tool ID and version to download its manual.');
+      const tool = rows(load()).find(row => key(row.tool) === key(parsed.data))?.tool;
+      if (!tool || tool.target.protocol !== 'utcp') throw new ToolManagerError(404, 'This UTCP tool was not found. Refresh the list.');
+      const template = structuredClone(tool.target.callTemplate);
+      const auth = tool.credential.authentication;
+      if (auth?.type === 'none') delete template.auth;
+      else if (auth) template.auth = { auth_type: 'api_key', location: 'header',
+        var_name: auth.type === 'bearer' ? 'Authorization' : auth.header,
+        api_key: `${auth.type === 'bearer' ? 'Bearer ' : ''}\${${auth.env}}` };
+      return { manual_version: '1.0.0', utcp_version: '1.0.1', tools: [{
+        name: tool.definition.name, description: tool.definition.description,
+        inputs: structuredClone(tool.definition.inputSchema), outputs: structuredClone(tool.definition.outputSchema),
+        tool_call_template: template,
+      }] };
+    },
     async previewManual(input: unknown, env: Readonly<NodeJS.ProcessEnv> = process.env) {
       const parsed = manualRequest.safeParse(input);
       if (!parsed.success) throw new ToolManagerError(400, 'Enter an HTTPS manual URL and valid authentication settings.');

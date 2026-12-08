@@ -36,6 +36,33 @@ function showError(error) {
   $('error-message').textContent = error.message;
   $('error-banner').hidden = false;
 }
+function manualDownload(tool) {
+  const control = button('Download manual', 'secondary manual-download', async () => {
+    control.disabled = true;
+    control.textContent = 'Downloading…';
+    try {
+      const response = await fetch(`/api/tools/manual/download?${new URLSearchParams({ id: tool.id, version: tool.version })}`);
+      if (!response.ok) {
+        const details = await response.json();
+        throw new Error(details.error || 'Could not download the manual. Try again.');
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = element('a');
+      link.href = url;
+      link.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || `${tool.id}.utcp.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      $('error-banner').hidden = true;
+      $('feedback').textContent = `Manual download started for ${tool.id}.`;
+    } catch (error) { showError(error); }
+    finally { control.disabled = busy; control.textContent = 'Download manual'; }
+  });
+  control.setAttribute('aria-label', `Download manual for ${tool.id}`);
+  control.title = 'Download the saved tool definition as UTCP JSON. Credential values are excluded.';
+  return control;
+}
 function focusTool(id) {
   const control = [...document.querySelectorAll('[data-focus-tool]')].find(node => node.dataset.focusTool === id);
   (control ?? $(view === 'registered' ? 'registered-tab' : 'library-tab')).focus();
@@ -307,7 +334,7 @@ function registeredActions(tool) {
   for (const [name, value] of Object.entries({ d: 'M3 5h14M8 3h4m-7 2 1 12h8l1-12M8 8v6m4-6v6', stroke: 'currentColor', 'stroke-width': '1.4', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) shape.setAttribute(name, value);
   svg.append(shape);
   remove.append(svg);
-  actions.append(toggle, remove);
+  actions.append(toggle, manualDownload(tool), remove);
   cell.append(actions);
   return cell;
 }
@@ -321,6 +348,7 @@ function libraryActions(endpoint) {
       restore.dataset.focusTool = tool.id;
       actions.append(restore);
     } else actions.append(element('span', 'endpoint-status', `${tool.id} · ${tool.state}`));
+    actions.append(manualDownload(tool));
   }
   if (!tools.length) actions.append(button('Add tool', 'secondary', () => openAdd(endpoint.name)));
   cell.append(actions);
