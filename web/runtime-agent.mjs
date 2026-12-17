@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createWatsonxOrchestrateModel } from '../examples/watsonx-orchestrate-provider.mjs';
 import { createTelemetry } from './telemetry.mjs';
+import { wxoDiscoveryOptions } from './wxo-discovery.mjs';
 
 async function source(name) {
   try { return await import(`../${name}.ts`); }
@@ -26,8 +27,12 @@ export async function createRuntimeAgentClient(env, dependencies = {}) {
   const observers = new Map();
   const traces = new Map();
   const telemetry = dependencies.telemetry ?? createTelemetry(env, dependencies);
+  if (env.TOOL_MANAGER_DISCOVERY_MODE && !['local', 'wxo'].includes(env.TOOL_MANAGER_DISCOVERY_MODE)) throw new Error('Invalid discovery mode.');
+  const remoteDiscovery = env.TOOL_MANAGER_DISCOVERY_MODE === 'wxo'
+    ? await wxoDiscoveryOptions(env, config, dependencies) : undefined;
   const { runtime, caller } = createDeveloperHost(config, env.TOOL_MANAGER_WEB_CALLER || 'alice', env, {
     utcpOnly: true,
+    ...(remoteDiscovery ? { discovery: remoteDiscovery, fakeOnly: true } : {}),
     onActivity(event) {
       traces.get(event.taskId)?.activity(event);
       observers.get(event.taskId)?.({ type: 'runtime_call', id: event.id, label: event.label, to: event.to, status: event.status,

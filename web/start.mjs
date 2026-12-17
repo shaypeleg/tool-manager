@@ -39,7 +39,9 @@ try {
     const certificates = await Promise.all(Object.values(config.listeners).map(listener => readFile(listener.certificateFile, 'utf8')));
     setDefaultCACertificates([...getCACertificates('default'), ...certificates]);
     if (env.TOOL_MANAGER_START_SERVICES !== '0') {
-      for (const role of ['fixtures', 'discovery']) services.push(await startDeveloperService(role, config, env));
+      for (const role of env.TOOL_MANAGER_DISCOVERY_MODE === 'wxo' ? ['fixtures'] : ['fixtures', 'discovery']) {
+        services.push(await startDeveloperService(role, config, env));
+      }
     }
   }
   ({ server } = await createWebServer(env));

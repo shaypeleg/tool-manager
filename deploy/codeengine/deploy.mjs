@@ -37,6 +37,8 @@ export function runtimeSettings(env) {
   return Object.fromEntries(Object.entries(env).filter(([name]) => [
     'TOOL_MANAGER_WATSONX_URL', 'TOOL_MANAGER_WATSONX_MODEL', 'TOOL_MANAGER_WATSONX_API_KEY',
     'TOOL_MANAGER_EXTERNAL_AGENT_TOKEN', 'TOOL_MANAGER_WATSONX_TRACE_AGENT_ID', 'TOOL_MANAGER_WATSONX_TENANT_ID',
+    'TOOL_MANAGER_TRACE_CAPTURE_CONTENT',
+    'TOOL_MANAGER_DISCOVERY_MODE',
   ].includes(name)));
 }
 export function tenantFromTraces(data, instance) {

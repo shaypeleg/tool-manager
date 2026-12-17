@@ -7,7 +7,7 @@ export interface NetworkLimits { timeoutMs: number; maxResponseBytes: number }
 export const defaultLimits: NetworkLimits = { timeoutMs: 10_000, maxResponseBytes: 1_048_576 };
 
 export function strictFetch(endpoint: string, secret: string, limits: NetworkLimits = defaultLimits, allowEventStream = false,
-  authentication?: HttpAuthentication): typeof fetch {
+  authentication?: HttpAuthentication, request?: typeof fetch): typeof fetch {
   const approved = new URL(endpoint);
   if (approved.protocol !== 'https:' || approved.username || approved.password || approved.hash
     || authentication?.type !== 'none' && !secret || /[\r\n]/.test(secret)) fail('unsafe_destination');
@@ -25,7 +25,7 @@ export function strictFetch(endpoint: string, secret: string, limits: NetworkLim
       const signals = [timeout.signal];
       if (init?.signal) signals.push(init.signal);
       if (input instanceof Request && input.signal) signals.push(input.signal);
-      const response = await fetch(input, { ...init, headers, redirect: 'manual', signal: AbortSignal.any(signals) });
+      const response = await (request ?? globalThis.fetch)(input, { ...init, headers, redirect: 'manual', signal: AbortSignal.any(signals) });
       if (response.status >= 300 && response.status < 400) {
         await response.body?.cancel();
         fail('unsafe_destination');

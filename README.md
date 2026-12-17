@@ -81,6 +81,18 @@ The first release serves one team through a shared approved catalog. Tool calls 
 
 The host application supplies provider credentials and use-case access policy to the SDK. Each tool can require user credentials or service-account credentials. An administrator publishes tools and versions by deploying reviewed catalog files. Existing connections retain their selected version until recreated, while that version remains available and permitted.
 
+### WxO-hosted discovery for the cloud demo
+
+Set `TOOL_MANAGER_DISCOVERY_MODE=wxo` when deploying to use the existing WxO-hosted MCP toolkit through three read-only workflow wrappers. Their definitions are in `deploy/wxo/discovery/`; import each with `orchestrate tools import --kind flow --file <file>`. The wrappers pin the existing toolkit's exact tool IDs. If that toolkit is replaced, update and reimport the wrappers before switching clients to it.
+
+The client connects to the authenticated WxO `/v1/orchestrate/flows/mcp` endpoint and refreshes its IAM token automatically. The local MCP discovery listener is not started in this mode. Discovery failures fail closed rather than falling back to a different catalog. `/api/status` reports `discovery: "wxo-workflows"` and `endpointScope: "fixtures"`.
+
+This mode supports the synthetic `alice` caller and only bundled fake UTCP definitions that match the hosted catalog. Returned URLs are verified and rebound to the client's own fixture service; remote metadata cannot choose a live execution destination or credential. Live registrations are excluded even if advertised by discovery. Cached execution still checks the local registry, credentials, arguments and resource permissions on every call, so disabling a tool blocks it immediately.
+
+The currently pinned package matches Lookup invoice, Invoice details, Payment history and Account balance. List clients is absent from that package, and List invoices has a different input schema; both are left disabled in the deployed demo until the hosted catalog is refreshed and validated. As with other public-demo switches, their UI state resets on a server restart; the runtime's compatibility checks still prevent incompatible or live tools from executing.
+
+Workflow MCP notifications and reconnects invalidate cached discovery. The packaged toolkit's internal registry notifications do not propagate through workflow calls: changes to that package require refreshing the wrappers, and unchanged approvals expire after five minutes. The cloud demo's local tool switches remain immediately enforced independently of those notifications.
+
 Selected tools are exposed per task, while connections can remain cached. Cached approvals expire five minutes after their last successful check. The SDK blocks new calls after it learns a tool is retired, while already-running calls can finish.
 
 An unexpected definition change blocks the changed tool pending human review. Other unchanged, approved tools can continue when permitted and fresh.

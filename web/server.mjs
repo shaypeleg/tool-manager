@@ -182,7 +182,8 @@ export async function createWebServer(env = process.env, dependencies) {
       }
       if (request.method === 'GET' && path === '/healthz') return json(response, 200, { status: 'ok' });
       if (request.method === 'GET' && path === '/api/status') return json(response, 200, { mode,
-        ...(mode === 'watsonx' ? { model: env.TOOL_MANAGER_WATSONX_MODEL ?? null, execution: 'utcp' } : {}) });
+        ...(mode === 'watsonx' ? { model: env.TOOL_MANAGER_WATSONX_MODEL ?? null, execution: 'utcp',
+          ...(env.TOOL_MANAGER_DISCOVERY_MODE === 'wxo' ? { discovery: 'wxo-workflows', endpointScope: 'fixtures' } : {}) } : {}) });
       if (path === '/v1/chat/completions' && env.TOOL_MANAGER_EXTERNAL_AGENT_TOKEN) {
         if (request.method !== 'POST') throw new RequestError(405, 'Use POST to send a message.');
         const digest = value => createHash('sha256').update(value).digest();

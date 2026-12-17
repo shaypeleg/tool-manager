@@ -34,7 +34,7 @@ export interface RuntimeActivity {
   reason?: RuntimeActivityReason; durationMs?: number;
 }
 export interface RuntimeOptions {
-  discovery: { url: string; credential(caller: Readonly<Caller>): Promise<string | undefined> };
+  discovery: { url: string; credential(caller: Readonly<Caller>): Promise<string | undefined>; connect?: typeof connectDiscovery };
   credentials(context: Readonly<TaskContext>, tool: Readonly<ApprovedTool>): Promise<string | undefined>;
   canSelect(context: Readonly<TaskContext>, candidate: Readonly<Candidate>): Promise<boolean>;
   authorize(context: Readonly<TaskContext>, tool: Readonly<ApprovedTool>, args: Readonly<JsonObject>): Promise<boolean>;
@@ -117,7 +117,7 @@ export function createRuntime(options: RuntimeOptions) {
         assertOpen();
         if (!credential) fail('unauthorized');
         knownSecrets.add(credential);
-        const discovery = await trackOpen(connectDiscovery(options.discovery.url, credential, caller.id, options.limits, () => {
+        const discovery = await trackOpen((options.discovery.connect ?? connectDiscovery)(options.discovery.url, credential, caller.id, options.limits, () => {
           owner.generation++;
           owner.catalog = undefined;
           for (const connection of owner.connections.values()) connection.approvedAt = -Infinity;
